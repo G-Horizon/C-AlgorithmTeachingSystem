@@ -17,6 +17,11 @@ $env:PYTHONIOENCODING = "utf-8"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Frontend = Join-Path $Root "frontend"
 $Backend = Join-Path $Root "backend"
+$FrontendOrigin = "http://127.0.0.1:$FrontendPort"
+$BackendOrigin = "http://127.0.0.1:$BackendPort"
+
+$env:VITE_API_BASE_URL = $BackendOrigin
+$env:APP_CORS_ORIGINS = "$FrontendOrigin,http://localhost:$FrontendPort"
 
 function Test-PortInUse {
     param([int]$Port)
@@ -57,7 +62,7 @@ if ($SeedData) {
 if (Test-PortInUse -Port $BackendPort) {
     Write-Host "Backend port $BackendPort is already in use; keeping the existing process."
 } else {
-    Write-Host "Starting backend on http://127.0.0.1:$BackendPort ..."
+    Write-Host "Starting backend on $BackendOrigin ..."
     Start-Process `
         -FilePath $Python `
         -ArgumentList @("-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", [string]$BackendPort) `
@@ -68,7 +73,7 @@ if (Test-PortInUse -Port $BackendPort) {
 if (Test-PortInUse -Port $FrontendPort) {
     Write-Host "Frontend port $FrontendPort is already in use; keeping the existing process."
 } else {
-    Write-Host "Starting frontend on http://127.0.0.1:$FrontendPort ..."
+    Write-Host "Starting frontend on $FrontendOrigin ..."
     Start-Process `
         -FilePath "npm.cmd" `
         -ArgumentList @("run", "dev", "--", "--host", "127.0.0.1", "--port", [string]$FrontendPort) `
@@ -76,14 +81,14 @@ if (Test-PortInUse -Port $FrontendPort) {
         -WindowStyle Hidden
 }
 
-$backendReady = Wait-Http -Url "http://127.0.0.1:$BackendPort/api/health" -Seconds 20
-$frontendReady = Wait-Http -Url "http://127.0.0.1:$FrontendPort" -Seconds 25
+$backendReady = Wait-Http -Url "$BackendOrigin/api/health" -Seconds 20
+$frontendReady = Wait-Http -Url $FrontendOrigin -Seconds 25
 
 Write-Host ""
 Write-Host "Demo URLs:"
-Write-Host "  Frontend: http://127.0.0.1:$FrontendPort"
-Write-Host "  Backend:  http://127.0.0.1:$BackendPort/api/health"
-Write-Host "  Stats:    http://127.0.0.1:$FrontendPort/stats"
+Write-Host "  Frontend: $FrontendOrigin"
+Write-Host "  Backend:  $BackendOrigin/api/health"
+Write-Host "  Stats:    $FrontendOrigin/stats"
 Write-Host ""
 Write-Host "Backend ready:  $backendReady"
 Write-Host "Frontend ready: $frontendReady"

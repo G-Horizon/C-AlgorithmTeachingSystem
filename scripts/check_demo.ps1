@@ -3,6 +3,7 @@ param(
     [switch]$Build,
     [switch]$SkipBuild,
     [switch]$SkipDemoData,
+    [switch]$CleanClone,
     [string]$Python = "python"
 )
 
@@ -18,6 +19,13 @@ $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Frontend = Join-Path $Root "frontend"
 $Curriculum = Join-Path $Frontend "src\data\curriculum.ts"
 $Problems = Join-Path $Root "backend\app\content\problems.py"
+
+if ($CleanClone) {
+    $SkipDemoData = $true
+    if (-not $SkipBuild) {
+        $Build = $true
+    }
+}
 
 $script:FailureCount = 0
 
@@ -44,8 +52,12 @@ Write-Host ""
     (Join-Path $Root "backend\app\content\problems.py") `
     (Join-Path $Root "backend\app\main.py") `
     (Join-Path $Root "backend\app\storage.py") `
-    (Join-Path $Root "scripts\seed_demo_data.py")
+    (Join-Path $Root "scripts\seed_demo_data.py") `
+    (Join-Path $Root "scripts\smoke_test_api.py")
 Add-CheckResult "Python syntax" ($LASTEXITCODE -eq 0)
+
+& $Python (Join-Path $Root "scripts\smoke_test_api.py")
+Add-CheckResult "Backend API smoke test" ($LASTEXITCODE -eq 0)
 
 $curriculumText = Get-Content -Encoding UTF8 $Curriculum -Raw
 $curriculumDataText = ((Get-ChildItem (Split-Path $Curriculum) -Filter "*.ts") | ForEach-Object {
