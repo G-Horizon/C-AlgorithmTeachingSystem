@@ -6,6 +6,7 @@ const workspaceRoot = resolve(__dirname, "..");
 
 export default defineConfig({
   plugins: [react()],
+  envDir: workspaceRoot,
   publicDir: resolve(workspaceRoot, "media"),
   server: {
     port: 5173,

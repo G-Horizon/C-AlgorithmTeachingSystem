@@ -369,6 +369,17 @@ int main() {
     return 0;
 }`;
 
+const divideMedia: Record<string, { videoUrl: string; previewImage: string; seconds: number }> = {
+  "divide-conquer-framework": { videoUrl: "/videos/divide_conquer_scenes/1080p60/DivideFrameworkVisualization.mp4", previewImage: "/previews/divide_framework_preview.png", seconds: 7 },
+  "divide-binary-search": { videoUrl: "/videos/divide_conquer_scenes/1080p60/DivideBinarySearchVisualization.mp4", previewImage: "/previews/divide_binary_search_preview.png", seconds: 8 },
+  "divide-binary-boundary": { videoUrl: "/videos/divide_conquer_scenes/1080p60/DivideBinaryBoundaryVisualization.mp4", previewImage: "/previews/divide_binary_boundary_preview.png", seconds: 8 },
+  "divide-merge-sort": { videoUrl: "/videos/divide_conquer_scenes/1080p60/DivideMergeSortVisualization.mp4", previewImage: "/previews/divide_merge_sort_preview.png", seconds: 8 },
+  "divide-quick-sort": { videoUrl: "/videos/divide_conquer_scenes/1080p60/DivideQuickSortVisualization.mp4", previewImage: "/previews/divide_quick_sort_preview.png", seconds: 9 },
+  "divide-fast-power": { videoUrl: "/videos/divide_conquer_scenes/1080p60/DivideFastPowerVisualization.mp4", previewImage: "/previews/divide_fast_power_preview.png", seconds: 7 },
+  "divide-inversion-count": { videoUrl: "/videos/divide_conquer_scenes/1080p60/DivideInversionVisualization.mp4", previewImage: "/previews/divide_inversion_preview.png", seconds: 8 },
+  "divide-recursion-tree": { videoUrl: "/videos/divide_conquer_scenes/1080p60/DivideRecursionTreeVisualization.mp4", previewImage: "/previews/divide_recursion_tree_preview.png", seconds: 7 },
+};
+
 export const divideConquerLessons: Lesson[] = [
   {
     id: "divide-conquer-framework",
@@ -474,4 +485,4 @@ export const divideConquerLessons: Lesson[] = [
       problem("divide-full-tree-nodes", "完整二叉递归树节点数", "入门", "区分叶子数、层数与总节点数", recursionNodesCode),
     ],
   },
-];
+].map((lesson) => ({ ...lesson, ...divideMedia[lesson.id] }));

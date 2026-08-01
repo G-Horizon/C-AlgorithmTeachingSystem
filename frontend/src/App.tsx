@@ -31,13 +31,25 @@ import {
   type ProblemGuide,
 } from "./data/support";
 
-const API_BASE_URL = "http://127.0.0.1:8000";
+const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
+const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 const DRAFT_PREFIX = "algorithm-learning:draft:";
 const HISTORY_PREFIX = "algorithm-learning:history:";
 const PROGRESS_KEY = "algorithm-learning:progress:v1";
 const SIDEBAR_COLLAPSED_KEY = "algorithm-learning:sidebar-collapsed:v1";
 const HISTORY_LIMIT = 8;
 const DASHBOARD_SUBMISSION_LIMIT = 100;
+
+function normalizeApiBaseUrl(value: string | undefined): string {
+  const configured = value?.trim();
+  if (!configured) {
+    return DEFAULT_API_BASE_URL;
+  }
+  if (configured === "/") {
+    return "";
+  }
+  return configured.replace(/\/+$/, "");
+}
 
 const DEMO_STUDENT_PROFILES: DemoStudentProfile[] = [
   { id: "lin", name: "林一航", group: "A 组" },

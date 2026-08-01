@@ -8,6 +8,21 @@ const problem = (
   starterCode: string,
 ): Problem => ({ id, title, difficulty, focus, status: "ready", starterCode });
 
+const dpMedia: Record<string, { videoUrl: string; previewImage: string; seconds: number }> = {
+  "dp-recursion-memo": { videoUrl: "/videos/dynamic_programming_scenes/1080p60/DpRecursionMemoVisualization.mp4", previewImage: "/previews/dp_recursion_memo_preview.png", seconds: 10 },
+  "dp-state-definition": { videoUrl: "/videos/dynamic_programming_scenes/1080p60/DpStateDefinitionVisualization.mp4", previewImage: "/previews/dp_state_definition_preview.png", seconds: 8 },
+  "dp-transition": { videoUrl: "/videos/dynamic_programming_scenes/1080p60/DpTransitionVisualization.mp4", previewImage: "/previews/dp_transition_preview.png", seconds: 8 },
+  "dp-initialization-order": { videoUrl: "/videos/dynamic_programming_scenes/1080p60/DpInitializationOrderVisualization.mp4", previewImage: "/previews/dp_initialization_order_preview.png", seconds: 9 },
+  "dp-number-triangle": { videoUrl: "/videos/dynamic_programming_scenes/1080p60/DpNumberTriangleVisualization.mp4", previewImage: "/previews/dp_number_triangle_preview.png", seconds: 9 },
+  "dp-knapsack-choice": { videoUrl: "/videos/dynamic_programming_scenes/1080p60/DpKnapsackChoiceVisualization.mp4", previewImage: "/previews/dp_knapsack_choice_preview.png", seconds: 8 },
+  "dp-knapsack-rolling": { videoUrl: "/videos/dynamic_programming_scenes/1080p60/DpKnapsackRollingVisualization.mp4", previewImage: "/previews/dp_knapsack_rolling_preview.png", seconds: 9 },
+  "dp-lis": { videoUrl: "/videos/dynamic_programming_scenes/1080p60/DpLisVisualization.mp4", previewImage: "/previews/dp_lis_preview.png", seconds: 8 },
+  "dp-lcs": { videoUrl: "/videos/dynamic_programming_scenes/1080p60/DpLcsVisualization.mp4", previewImage: "/previews/dp_lcs_preview.png", seconds: 8 },
+  "dp-interval": { videoUrl: "/videos/dynamic_programming_scenes/1080p60/DpIntervalVisualization.mp4", previewImage: "/previews/dp_interval_preview.png", seconds: 8 },
+  "dp-debug-table": { videoUrl: "/videos/dynamic_programming_scenes/1080p60/DpDebugTableVisualization.mp4", previewImage: "/previews/dp_debug_table_preview.png", seconds: 8 },
+  "dp-method-boundary": { videoUrl: "/videos/dynamic_programming_scenes/1080p60/DpMethodBoundaryVisualization.mp4", previewImage: "/previews/dp_method_boundary_preview.png", seconds: 7 },
+};
+
 const lesson = (
   id: string,
   title: string,
@@ -16,7 +31,7 @@ const lesson = (
   steps: string[],
   code: string,
   problems: Problem[],
-): Lesson => ({ id, title, summary, duration: "讲义约 10 分钟", concepts, steps, code, problems });
+): Lesson => ({ id, title, summary, duration: "讲义约 10 分钟", concepts, steps, code, problems, ...dpMedia[id] });
 
 const fibonacciMemoCode = `#include <iostream>
 #include <vector>

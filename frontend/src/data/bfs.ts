@@ -16,6 +16,54 @@ const problem = (
   starterCode: string,
 ): Problem => ({ id, title, difficulty, focus, status: "ready", starterCode });
 
+const bfsMedia: Record<string, { videoUrl: string; previewImage: string; seconds: number }> = {
+  "bfs-queue-fifo": {
+    videoUrl: "/videos/bfs_chapter_scenes/1080p60/BfsQueueFifoVisualization.mp4",
+    previewImage: "/previews/bfs_queue_fifo_preview.png",
+    seconds: 12,
+  },
+  "bfs-level-expansion": {
+    videoUrl: "/videos/bfs_chapter_scenes/1080p60/BfsLevelExpansionVisualization.mp4",
+    previewImage: "/previews/bfs_level_expansion_preview.png",
+    seconds: 13,
+  },
+  "bfs-grid": {
+    videoUrl: "/videos/bfs_chapter_scenes/1080p60/BfsGridVisualization.mp4",
+    previewImage: "/previews/bfs_grid_preview.png",
+    seconds: 14,
+  },
+  "bfs-shortest-proof": {
+    videoUrl: "/videos/bfs_chapter_scenes/1080p60/BfsShortestProofVisualization.mp4",
+    previewImage: "/previews/bfs_shortest_proof_preview.png",
+    seconds: 13,
+  },
+  "bfs-path-restore": {
+    videoUrl: "/videos/bfs_chapter_scenes/1080p60/BfsPathRestoreVisualization.mp4",
+    previewImage: "/previews/bfs_path_restore_preview.png",
+    seconds: 13,
+  },
+  "bfs-multi-source": {
+    videoUrl: "/videos/bfs_chapter_scenes/1080p60/BfsMultiSourceVisualization.mp4",
+    previewImage: "/previews/bfs_multi_source_preview.png",
+    seconds: 13,
+  },
+  "bfs-knight": {
+    videoUrl: "/videos/bfs_chapter_scenes/1080p60/BfsKnightVisualization.mp4",
+    previewImage: "/previews/bfs_knight_preview.png",
+    seconds: 11,
+  },
+  "bfs-state": {
+    videoUrl: "/videos/bfs_chapter_scenes/1080p60/BfsStateVisualization.mp4",
+    previewImage: "/previews/bfs_state_preview.png",
+    seconds: 11,
+  },
+  "bfs-vs-dfs": {
+    videoUrl: "/videos/bfs_chapter_scenes/1080p60/BfsVsDfsVisualization.mp4",
+    previewImage: "/previews/bfs_vs_dfs_preview.png",
+    seconds: 12,
+  },
+};
+
 const lesson = (
   id: string,
   title: string,
@@ -24,7 +72,21 @@ const lesson = (
   steps: string[],
   code: string,
   problems: Problem[],
-): Lesson => ({ id, title, summary, duration: "约 8 分钟", concepts, steps, code, problems });
+): Lesson => {
+  const media = bfsMedia[id];
+  return {
+    id,
+    title,
+    summary,
+    videoUrl: media?.videoUrl,
+    previewImage: media?.previewImage,
+    duration: media ? `动画约 ${media.seconds} 秒 · 讲义约 8 分钟` : "约 8 分钟",
+    concepts,
+    steps,
+    code,
+    problems,
+  };
+};
 
 const queueCode = cpp(`    int q;
     cin >> q;
