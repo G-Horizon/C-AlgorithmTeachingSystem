@@ -24,8 +24,8 @@
 | 已落地规模 | 学习闭环 | 参赛价值 |
 | --- | --- | --- |
 | **9** 个算法章节 · **84** 个课时 · **201** 个唯一题目 | 动画理解 → 代码映射 → 在线练习 → 即时判题 → 分层反馈 → 教师诊断 | 不是概念方案：前端、后端、动画、判题和数据看板均可本地运行 |
-| **35** 个课时已接入 Manim 动画 | 题目 Accepted 自动计入学习进度，提交数据回流教师看板 | 统一动画模板与 Judge Adapter 支持规模化扩展和平台接入 |
-| **7** 章 ready，**2** 章持续建设 | 视频、讲义、示例、练习与复盘在同一课程路径中完成 | 同时解决“算法难理解”和“内容难规模化生产”两类问题 |
+| **84** 个课时已接入 1080p60 Manim 动画 | 题目 Accepted 自动计入学习进度，提交数据回流教师看板 | 统一动画模板与 Judge Adapter 支持规模化扩展和平台接入 |
+| **8** 章 ready，**1** 章持续建设 | 视频、讲义、示例、练习与复盘在同一课程路径中完成 | 同时解决“算法难理解”和“内容难规模化生产”两类问题 |
 
 ## 核心创新：同一知识点的全链路一致映射
 
@@ -90,16 +90,16 @@
 | 2 | 数据排序 | ✅ ready | 6 | 18 | 6 |
 | 3 | 递推算法 | 🚧 building | 9 | 27 | 9 |
 | 4 | 递归算法 | ✅ ready | 9 | 27 | 9 |
-| 5 | 搜索与回溯 | 🚧 building | 10 | 20 | 0 |
-| 6 | 贪心算法 | ✅ ready | 10 | 20 | 0 |
-| 7 | 分治算法 | ✅ ready | 8 | 16 | 0 |
-| 8 | 广度优先搜索 | ✅ ready | 9 | 18 | 0 |
-| 9 | 动态规划 | ✅ ready | 12 | 24 | 0 |
-| **合计** |  | **7 ready / 2 building** | **84** | **203*** | **35** |
+| 5 | 搜索与回溯 | ✅ ready | 10 | 20 | 10 |
+| 6 | 贪心算法 | ✅ ready | 10 | 20 | 10 |
+| 7 | 分治算法 | ✅ ready | 8 | 16 | 8 |
+| 8 | 广度优先搜索 | ✅ ready | 9 | 18 | 9 |
+| 9 | 动态规划 | ✅ ready | 12 | 24 | 12 |
+| **合计** |  | **8 ready / 1 building** | **84** | **203*** | **84** |
 
 \* 203 为各课时中的练习引用数；去重后为 **201 个唯一题目 ID**。其中 `big-integer-factorial-small` 与 `greedy-coin-greedy-vs-optimal` 被不同课时复用。
 
-其中高精度、排序、递推和递归已形成较完整的动画课时样板；搜索与回溯等章节已具备课程、练习、章节测验和内容制作脚本，后续按统一模板补齐成片。
+九章 84 个课时均已接入 1080p60 正式动画；高精度、排序、递推、递归、搜索与回溯、贪心、分治、BFS 与动态规划形成了完整的课程动画覆盖。
 
 ## 一键运行 Demo
 
@@ -130,7 +130,7 @@ powershell.exe -ExecutionPolicy Bypass -File scripts/student_start.ps1 -SeedData
 
 ```powershell
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -138,9 +138,17 @@ npm run dev
 
 ```powershell
 cd backend
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+
+一键启动支持自定义端口，脚本会同步配置前端 API 地址和后端 CORS：
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File scripts/student_start.ps1 -FrontendPort 5187 -BackendPort 8017
+```
+
+手动分终端开发时，可参考根目录 `.env.example` 设置 `VITE_API_BASE_URL` 与 `APP_CORS_ORIGINS`；前端会从仓库根目录读取 `.env`，后端可通过 Uvicorn 的 `--env-file ../.env` 加载同一文件。
 
 常用地址：
 
@@ -154,7 +162,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 演示前完整检查：
 
 ```powershell
-powershell.exe -ExecutionPolicy Bypass -File scripts/check_demo.ps1
+powershell.exe -ExecutionPolicy Bypass -File scripts/check_demo.ps1 -CleanClone
 ```
 
 ## 关键能力清单
@@ -184,13 +192,27 @@ docs/视频脚本/            逐镜头课程制作脚本
 scripts/                  启停、检查、数据种子与批量渲染
 ```
 
+## 开发文档
+
+- [文档索引](docs/README.md)：区分当前工程说明、路线规划和内容生产资料。
+- [开发指南](docs/开发指南.md)：环境、安装、启停、验证、题目与动画扩展流程。
+- [架构与数据约定](docs/架构与数据约定.md)：前后端数据源、API、持久化和当前限制。
+- [新对话接续提示](docs/新对话接续提示.md)：并行开发或新对话的精简接手上下文。
+- [判题隔离与 OJ 接入规划](docs/判题隔离与OJ接入规划.md)：LocalJudge、DockerJudge 与外部 OJ 的安全边界。
+
+开发检查建议使用：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check_demo.ps1 -SkipDemoData -Build
+```
+
 ## 工程边界与下一步
 
 为了让参赛材料可核验，本项目明确区分已实现能力与生产化目标：
 
 - 当前默认 `JUDGE_ADAPTER=local-process` 仅用于本地 MVP 演示；正式部署应启用 Docker 沙箱或外部 OJ Adapter。
 - 教师看板当前基于提交记录与演示学生标记聚合；下一阶段将接入真实账号、班级与时间范围筛选。
-- 搜索与回溯等章节已完成内容与练习生产，动画将沿现有模板持续补齐。
+- 搜索与回溯 10 个课时、贪心 10 个课时、分治 8 个课时、BFS 9 个课时与动态规划 12 个课时均已完成动画接入。
 - 后续重点是行为埋点、个性化复习路径、容器化部署与真实课堂试点评估。
 
 ## 参赛项目的一句话价值
