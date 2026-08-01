@@ -60,7 +60,7 @@ class RecurrenceFibonacciSequenceVisualization(Scene):
         self.play(FadeIn(heading, shift=UP * 0.1), FadeIn(formula, shift=UP * 0.1), run_time=0.55)
         self.play(LaggedStart(*[FadeIn(cell, shift=UP * 0.1) for cell in cells], lag_ratio=0.06), run_time=0.9)
 
-        for index in range(2, 6):
+        for index in range(2, 5):
             arrows = self.make_dependency_arrows(cells[index - 2], cells[index - 1], cells[index])
             calc = Text(
                 f"{values[index - 2]} + {values[index - 1]} = {values[index]}",

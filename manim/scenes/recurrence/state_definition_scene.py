@@ -137,7 +137,7 @@ class RecurrenceStateVisualization(Scene):
 
         self.play(FadeIn(definition, shift=LEFT * 0.15), Write(bottom_note), run_time=0.75)
 
-        for index in [2, 3, 6]:
+        for index in [2, 3, 4]:
             card = stair_group.state_cards[index]
             self.play(
                 card[0].animate.set_fill(FOCUS_FILL, opacity=1).set_stroke(FOCUS_STROKE, width=3.2),
@@ -173,7 +173,6 @@ class RecurrenceStateVisualization(Scene):
             self.make_small_question("到 0 阶？"),
             self.make_small_question("到 1 阶？"),
             self.make_small_question("到 2 阶？"),
-            self.make_small_question("到 i 阶？"),
         ).arrange(RIGHT, buff=0.24)
         question_cards.next_to(heading, DOWN, buff=0.52, aligned_edge=LEFT)
 

@@ -38,14 +38,15 @@ class BigIntegerDivideSmallVisualization(Scene):
     def construct(self):
         self.camera.background_color = BACKGROUND
 
-        digits = [9, 8, 7, 6, 5]
+        digits = [1, 2, 3, 4, 5]
         quotient_digits = ["?", "?", "?", "?", "?"]
+        divisor = 7
         steps = [
-            {"index": 0, "digit": 9, "before": 0, "pending": 9, "q": 0, "after": 9},
-            {"index": 1, "digit": 8, "before": 9, "pending": 98, "q": 8, "after": 2},
-            {"index": 2, "digit": 7, "before": 2, "pending": 27, "q": 2, "after": 3},
-            {"index": 3, "digit": 6, "before": 3, "pending": 36, "q": 3, "after": 0},
-            {"index": 4, "digit": 5, "before": 0, "pending": 5, "q": 0, "after": 5},
+            {"index": 0, "digit": 1, "before": 0, "pending": 1, "q": 0, "after": 1},
+            {"index": 1, "digit": 2, "before": 1, "pending": 12, "q": 1, "after": 5},
+            {"index": 2, "digit": 3, "before": 5, "pending": 53, "q": 7, "after": 4},
+            {"index": 3, "digit": 4, "before": 4, "pending": 44, "q": 6, "after": 2},
+            {"index": 4, "digit": 5, "before": 2, "pending": 25, "q": 3, "after": 4},
         ]
 
         title, subtitle = self.show_intro()
@@ -57,7 +58,7 @@ class BigIntegerDivideSmallVisualization(Scene):
         dividend_row = self.make_digit_row("a", digits, UP * 1.9, "最高位 -> 最低位")
         quotient_row = self.make_digit_row("q", quotient_digits, UP * 0.55, "商从左到右写")
         remainder_panel = self.make_remainder_panel()
-        divisor_badge = self.make_divisor_badge(12)
+        divisor_badge = self.make_divisor_badge(divisor)
         divisor_badge.next_to(remainder_panel, UP, buff=0.24)
 
         formula = Text("核心规则：r = r * 10 + 当前数字", font=FONT, font_size=29, color=WHITE)
@@ -79,7 +80,7 @@ class BigIntegerDivideSmallVisualization(Scene):
 
         scene_group = VGroup(dividend_row, quotient_row, remainder_panel, divisor_badge, status, formula)
         for step in steps:
-            self.play_division_step(step, dividend_row, quotient_row, remainder_panel, formula, status)
+            self.play_division_step(step, dividend_row, quotient_row, remainder_panel, formula, status, divisor)
 
         trim_text = Text("商的最前面 0 只表示“还不够除”，输出时把它淡出", font=FONT, font_size=27, color="#fef3c7")
         trim_text.move_to(status.get_center())
@@ -89,7 +90,7 @@ class BigIntegerDivideSmallVisualization(Scene):
             run_time=0.55,
         )
 
-        answer = Text("q = 08230 -> 8230，最终余数 r = 5", font=FONT, font_size=31, color="#bbf7d0")
+        answer = Text("q = 01763 -> 1763，余数 r = 4 单独输出", font=FONT, font_size=31, color="#bbf7d0")
         answer.move_to(formula.get_center())
         self.play(Transform(formula, answer), run_time=0.55)
         self.wait(0.65)
@@ -110,13 +111,13 @@ class BigIntegerDivideSmallVisualization(Scene):
         return title, subtitle
 
     def show_long_division_hint(self):
-        example = Text("示例：98765 / 12", font=FONT, font_size=38, color=WHITE)
+        example = Text("示例：12345 / 7", font=FONT, font_size=38, color=WHITE)
         example.move_to(UP * 1.6)
 
         board = VGroup(
-            Text("12 ) 98765", font=MONO_FONT, font_size=46, color=WHITE),
-            Text("先看 9：不够除，商写 0，余数还是 9", font=FONT, font_size=27, color="#bae6fd"),
-            Text("再落下 8：98 / 12 = 8，余数 2", font=FONT, font_size=27, color="#fed7aa"),
+            Text("7 ) 12345", font=MONO_FONT, font_size=46, color=WHITE),
+            Text("先看 1：不够除，商写 0，余数还是 1", font=FONT, font_size=27, color="#bae6fd"),
+            Text("再落下 2：12 / 7 = 1，余数 5", font=FONT, font_size=27, color="#fed7aa"),
             Text("余数不是失败，而是下一位计算的起点", font=FONT, font_size=28, color="#bbf7d0"),
         ).arrange(DOWN, buff=0.24)
         board.next_to(example, DOWN, buff=0.35)
@@ -180,7 +181,7 @@ class BigIntegerDivideSmallVisualization(Scene):
         label.move_to(dot.get_center())
         return VGroup(dot, label)
 
-    def play_division_step(self, step, dividend_row, quotient_row, remainder_panel, formula, status):
+    def play_division_step(self, step, dividend_row, quotient_row, remainder_panel, formula, status, divisor):
         i = step["index"]
         digit = step["digit"]
         before = step["before"]
@@ -217,7 +218,7 @@ class BigIntegerDivideSmallVisualization(Scene):
         self.play(Transform(remainder_panel.value, pending_value), FadeOut(token, scale=0.8), run_time=0.28 if fast else 0.42)
 
         decision = Text(
-            f"{pending} / 12 = {quotient}，写入 q[{i}]；{pending} % 12 = {after}，留下新余数",
+            f"{pending} / {divisor} = {quotient}，写入 q[{i}]；{pending} % {divisor} = {after}，留下新余数",
             font=FONT,
             font_size=25,
             color="#bbf7d0",
@@ -253,20 +254,22 @@ class BigIntegerDivideSmallVisualization(Scene):
             "  q.erase(q.begin());",
             "cout << q;",
         ]
-        code = Text(
-            "\n".join(code_lines),
-            font=MONO_FONT,
-            font_size=15,
-            color=MUTED,
-            line_spacing=0.82,
-        )
+        code = VGroup(
+            *[Text(line, font=MONO_FONT, font_size=15, color=MUTED) for line in code_lines]
+        ).arrange(DOWN, aligned_edge=LEFT, buff=0.08)
         code_group = VGroup(code_title, code).arrange(DOWN, aligned_edge=LEFT, buff=0.16)
         code_group.to_edge(RIGHT, buff=0.72).shift(DOWN * 0.12)
 
         self.play(FadeIn(code_title, shift=LEFT * 0.2), run_time=0.4)
-        self.play(FadeIn(code, shift=UP * 0.12), run_time=0.75)
+        self.play(LaggedStart(*[Write(line) for line in code], lag_ratio=0.09), run_time=1.2)
 
-        detail = Text("余数一路传下去", font=FONT, font_size=17, color=WHITE)
+        # 高亮 r = r*10+digit、r/b、r%=b 三行
+        for line_index in [3, 4, 5]:
+            self.play(code[line_index].animate.set_color("#fef3c7"), run_time=0.28)
+            self.wait(0.3)
+            self.play(code[line_index].animate.set_color(MUTED), run_time=0.2)
+
+        detail = Text("余数一路传下去，方向从最高位到最低位", font=FONT, font_size=17, color=WHITE)
         detail.next_to(code_group, DOWN, buff=0.13, aligned_edge=LEFT)
         self.play(FadeIn(detail, shift=UP * 0.16), run_time=0.65)
         self.wait(2.0)

@@ -169,7 +169,74 @@ class BigIntegerMultiplySmallVisualization(Scene):
         self.play(Transform(formula, answer), FadeOut(pointer), run_time=0.65)
         self.wait(0.75)
 
+        self.show_zero_multiplier()
         self.show_code_mapping(VGroup(rows, multiplier_card, carry_group, status, formula))
+
+    def show_zero_multiplier(self):
+        """镜头5：乘数为 0，结果归一化为单个 0。"""
+        heading = Text("边界：乘数为 0，答案必须是单个 0", font=FONT, font_size=32, color=WHITE)
+        heading.move_to(UP * 2.1)
+
+        a_row = self.make_digit_row("a", [5, 6, 7, 8, 9], UP * 0.95, "98765 的反向数组")
+        zero_card = self.make_multiplier_card(0)
+        zero_card.to_edge(RIGHT, buff=1.05).shift(UP * 0.95)
+        c_row = self.make_digit_row("c", [" "] * 5, DOWN * 0.55, "结果先全是 0")
+
+        formula = Text("每一位：t = a[i] * 0 + 0 = 0，写 0，carry 永远是 0", font=FONT, font_size=28, color=WHITE)
+        formula.move_to(DOWN * 2.5)
+        status = Text("没有进位产生，结果 c = [0, 0, 0, 0, 0]", font=FONT, font_size=28, color=MUTED)
+        status.next_to(formula, UP, buff=0.16)
+
+        self.play(FadeIn(heading, shift=UP * 0.14), run_time=0.5)
+        self.play(FadeIn(a_row, shift=UP * 0.16), FadeIn(zero_card, shift=LEFT * 0.15), FadeIn(c_row, shift=UP * 0.16), run_time=0.8)
+        self.play(FadeIn(formula), Write(status), run_time=0.6)
+
+        a_positions = [cell.get_center() for cell in a_row.cells]
+        c_positions = [cell.get_center() for cell in c_row.cells]
+        pointer = make_pointer("i", POINTER_BLUE).scale(0.86)
+        pointer.move_to(pointer_position(a_positions[0]))
+        self.play(FadeIn(pointer), run_time=0.3)
+
+        for i in range(5):
+            fast = i >= 2
+            step_text = Text(f"i={i}: t = {0} * 0 + 0 = 0，写 0，进位 0", font=FONT, font_size=27, color=WHITE)
+            step_text.move_to(formula.get_center())
+            self.play(
+                pointer.animate.move_to(pointer_position(a_positions[i])),
+                color_cell(a_row.cells[i], COMPARE_FILL, "#fde68a"),
+                Transform(formula, step_text),
+                run_time=0.24 if fast else 0.4,
+            )
+            self.play(
+                color_cell(c_row.cells[i], RESULT_FILL, RESULT_STROKE),
+                self.update_cell_text(c_row.cells[i], 0),
+                run_time=0.22 if fast else 0.36,
+            )
+            self.play(
+                reset_cell(a_row.cells[i]),
+                mark_sorted(c_row.cells[i]),
+                run_time=0.14 if fast else 0.22,
+            )
+
+        trim_note = Text("继续去零：只要 size > 1 就删最高位 0", font=FONT, font_size=28, color="#fef3c7")
+        trim_note.move_to(status.get_center())
+        self.play(Transform(status, trim_note), FadeOut(pointer), run_time=0.5)
+
+        for index in [4, 3, 2, 1]:
+            trim_text = Text(f"c.back() 是 0，删除下标 {index}", font=FONT, font_size=27, color="#fef3c7")
+            trim_text.move_to(formula.get_center())
+            self.play(
+                Transform(formula, trim_text),
+                color_cell(c_row.cells[index], "#7c2d12", WARN_STROKE),
+                run_time=0.26,
+            )
+            self.play(FadeOut(c_row.cells[index], shift=UP * 0.16), run_time=0.2)
+
+        keep_note = Text("size == 1 停止：答案就是 0，不能是空数组", font=FONT, font_size=28, color="#bbf7d0")
+        keep_note.move_to(status.get_center())
+        self.play(mark_sorted(c_row.cells[0]), Transform(status, keep_note), run_time=0.55)
+        self.wait(0.6)
+        self.play(FadeOut(VGroup(heading, a_row, zero_card, c_row, status, formula)), run_time=0.4)
 
     def show_intro(self):
         title = Text("高精度乘低精度 Big Integer * Small Int", font=FONT, weight="BOLD", font_size=48, color=WHITE)
@@ -279,9 +346,9 @@ class BigIntegerMultiplySmallVisualization(Scene):
         code_lines = [
             "vector<int> multiply(vector<int> a, int b) {",
             "    vector<int> c;",
-            "    int carry = 0;",
+            "    long long carry = 0;",
             "    for (int i = 0; i < a.size(); i++) {",
-            "        int t = a[i] * b + carry;",
+            "        long long t = a[i] * b + carry;",
             "        c.push_back(t % 10);",
             "        carry = t / 10;",
             "    }",
@@ -301,8 +368,16 @@ class BigIntegerMultiplySmallVisualization(Scene):
         self.play(FadeIn(code_title, shift=LEFT * 0.2), run_time=0.42)
         self.play(LaggedStart(*[Write(line) for line in code], lag_ratio=0.1), run_time=1.25)
 
+        # 高亮 long long t、t % 10、t / 10
+        for line_index in [2, 4, 5, 6]:
+            self.play(code[line_index].animate.set_color("#fef3c7"), run_time=0.28)
+            self.wait(0.3)
+            self.play(code[line_index].animate.set_color(MUTED), run_time=0.22)
+
         details = VGroup(
-            Text("最后用 while(carry) 拆完剩余进位", font=FONT, font_size=18, color=WHITE),
+            Text("t 用 long long：a[i] * b 可能超过 int 范围", font=FONT, font_size=18, color=WHITE),
+            Text("t % 10 留个位，carry = t / 10 传高位", font=FONT, font_size=18, color=WHITE),
+            Text("乘数为 0：结果归一化为单个 0", font=FONT, font_size=18, color=WHITE),
             Text("阶乘循环可直接复用 multiply()", font=FONT, font_size=18, color=WHITE),
         ).arrange(DOWN, aligned_edge=LEFT, buff=0.1)
         details.next_to(code_group, DOWN, buff=0.18, aligned_edge=LEFT)

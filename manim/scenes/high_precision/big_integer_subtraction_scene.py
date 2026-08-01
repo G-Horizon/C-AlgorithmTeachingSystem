@@ -44,9 +44,9 @@ class BigIntegerSubtractionVisualization(Scene):
     def construct(self):
         self.camera.background_color = BACKGROUND
 
-        a_digits = [0, 0, 0, 1]
-        b_digits = [9, 9, 9, 0]
-        result_digits = [1, 0, 0, 0]
+        a_digits = [2, 0, 0, 1]
+        b_digits = [8, 7, 0, 0]
+        result_digits = [4, 2, 9, 0]
 
         title, subtitle = self.show_intro()
         self.play(VGroup(title, subtitle).animate.to_edge(UP, buff=0.22).scale(0.68), run_time=0.8)
@@ -54,8 +54,8 @@ class BigIntegerSubtractionVisualization(Scene):
         storage_group = self.show_reverse_storage()
         self.play(FadeOut(storage_group), run_time=0.45)
 
-        a_row = self.make_digit_row("a", a_digits, UP * 1.45, "1000 的反向数组")
-        b_row = self.make_digit_row("b", b_digits, UP * 0.2, "999 的反向数组，缺位补 0", ghost_indexes={3})
+        a_row = self.make_digit_row("a", a_digits, UP * 1.45, "1002 的反向数组")
+        b_row = self.make_digit_row("b", b_digits, UP * 0.2, "78 的反向数组，缺位补 0", ghost_indexes={2, 3})
         c_row = self.make_digit_row("c", [" "] * len(result_digits), DOWN * 1.05, "先生成反向结果，再清理前导零")
 
         rows = VGroup(a_row, b_row, c_row)
@@ -129,12 +129,12 @@ class BigIntegerSubtractionVisualization(Scene):
             )
             borrow = next_borrow
 
-        raw_result = Text("先得到 c = [1, 0, 0, 0]，但最高位的 0 不能输出", font=FONT, font_size=30, color="#fef3c7")
+        raw_result = Text("先得到 c = [4, 2, 9, 0]，但最高位的 0 不能输出", font=FONT, font_size=30, color="#fef3c7")
         raw_result.move_to(formula.get_center())
         self.play(Transform(formula, raw_result), FadeOut(i_pointer), FadeOut(borrow_group), run_time=0.7)
         self.wait(0.25)
 
-        for index in [3, 2, 1]:
+        for index in [3]:
             trim_text = Text(f"c.back() 是 0，删除下标 {index}", font=FONT, font_size=30, color="#fef3c7")
             trim_text.move_to(formula.get_center())
             self.play(
@@ -144,11 +144,12 @@ class BigIntegerSubtractionVisualization(Scene):
             )
             self.play(FadeOut(c_row.cells[index], shift=UP * 0.18), run_time=0.28)
 
-        answer = Text("保留最后一位：倒序输出 1", font=FONT, font_size=32, color="#bbf7d0")
+        answer = Text("保留最后一位：倒序输出 924", font=FONT, font_size=32, color="#bbf7d0")
         answer.move_to(formula.get_center())
         self.play(Transform(formula, answer), FadeOut(status), run_time=0.65)
         self.wait(0.7)
 
+        self.show_equal_input_case()
         self.show_code_mapping(rows, formula)
 
     def show_intro(self):
@@ -165,14 +166,14 @@ class BigIntegerSubtractionVisualization(Scene):
         return title, subtitle
 
     def show_reverse_storage(self):
-        normal_title = Text("输入：1000 - 999", font=FONT, font_size=34, color=WHITE)
+        normal_title = Text("输入：1002 - 78", font=FONT, font_size=34, color=WHITE)
         normal_title.move_to(UP * 1.25)
 
         vertical = VGroup(
-            Text(" 1000", font=MONO_FONT, font_size=42, color=WHITE),
-            Text("-  999", font=MONO_FONT, font_size=42, color=WHITE),
-            Line(LEFT * 1.25, RIGHT * 1.25, color=MUTED, stroke_width=3),
-            Text("    1", font=MONO_FONT, font_size=42, color="#bbf7d0"),
+            Text(" 1002", font=MONO_FONT, font_size=42, color=WHITE),
+            Text("-   78", font=MONO_FONT, font_size=42, color=WHITE),
+            Line(LEFT * 1.2, RIGHT * 1.2, color=MUTED, stroke_width=3),
+            Text("  924", font=MONO_FONT, font_size=42, color="#bbf7d0"),
         ).arrange(DOWN, aligned_edge=RIGHT, buff=0.12)
         vertical.next_to(normal_title, DOWN, buff=0.35)
 
@@ -183,13 +184,83 @@ class BigIntegerSubtractionVisualization(Scene):
         self.play(Write(hint), run_time=0.8)
         self.wait(0.7)
 
-        reverse_a = Text("1000 -> a = [0, 0, 0, 1]", font=MONO_FONT, font_size=29, color="#bae6fd")
-        reverse_b = Text(" 999 -> b = [9, 9, 9]", font=MONO_FONT, font_size=29, color="#fecdd3")
+        reverse_a = Text("1002 -> a = [2, 0, 0, 1]", font=MONO_FONT, font_size=29, color="#bae6fd")
+        reverse_b = Text("  78 -> b = [8, 7]，缺位补 0", font=MONO_FONT, font_size=29, color="#fecdd3")
         reverse_group = VGroup(reverse_a, reverse_b).arrange(DOWN, aligned_edge=LEFT, buff=0.22)
         reverse_group.next_to(hint, DOWN, buff=0.38)
         self.play(FadeIn(reverse_group, shift=UP * 0.18), run_time=0.8)
         self.wait(0.7)
         return VGroup(normal_title, vertical, hint, reverse_group)
+
+    def show_equal_input_case(self):
+        """镜头5：1000 - 1000，全部相消，最终保留单个 0。"""
+        heading = Text("边界：1000 - 1000，答案必须是 0，不是空数组", font=FONT, font_size=31, color=WHITE)
+        heading.move_to(UP * 2.1)
+
+        a_row = self.make_digit_row("a", [0, 0, 0, 1], UP * 0.9, "1000 的反向数组")
+        b_row = self.make_digit_row("b", [0, 0, 0, 1], DOWN * 0.2, "1000 的反向数组")
+        c_row = self.make_digit_row("c", [" "] * 4, DOWN * 1.3, "每一列都正好相消")
+        rows = VGroup(a_row, b_row, c_row)
+
+        formula = Text("i=0..3：每一位 t = 0，不需要借位", font=FONT, font_size=28, color=WHITE)
+        formula.move_to(DOWN * 2.6)
+        status = Text("逐位相减全部为 0，得到 c = [0, 0, 0, 0]", font=FONT, font_size=28, color=MUTED)
+        status.next_to(formula, UP, buff=0.16)
+
+        self.play(FadeIn(heading, shift=UP * 0.14), run_time=0.5)
+        self.play(
+            LaggedStart(
+                FadeIn(a_row, shift=UP * 0.2),
+                FadeIn(b_row, shift=UP * 0.2),
+                FadeIn(c_row, shift=UP * 0.2),
+                lag_ratio=0.14,
+            ),
+            run_time=0.9,
+        )
+        self.play(FadeIn(formula), Write(status), run_time=0.6)
+
+        positions = [cell.get_center() for cell in a_row.cells]
+        for i in range(4):
+            fast = i >= 1
+            step_text = Text(f"i={i}: {0} - {0} = 0，直接写 0", font=FONT, font_size=27, color=WHITE)
+            step_text.move_to(formula.get_center())
+            self.play(
+                color_cell(a_row.cells[i], COMPARE_FILL, "#fde68a"),
+                color_cell(b_row.cells[i], COMPARE_FILL, "#fde68a"),
+                Transform(formula, step_text),
+                run_time=0.26 if fast else 0.4,
+            )
+            self.play(
+                color_cell(c_row.cells[i], RESULT_FILL, RESULT_STROKE),
+                self.update_cell_text(c_row.cells[i], 0),
+                run_time=0.24 if fast else 0.38,
+            )
+            self.play(
+                reset_cell(a_row.cells[i]),
+                reset_cell(b_row.cells[i]),
+                mark_sorted(c_row.cells[i]),
+                run_time=0.16 if fast else 0.24,
+            )
+
+        trim_note = Text("现在去零：只要还有 size > 1，就继续删最高位 0", font=FONT, font_size=28, color="#fef3c7")
+        trim_note.move_to(status.get_center())
+        self.play(Transform(status, trim_note), run_time=0.55)
+
+        for index in [3, 2, 1]:
+            trim_text = Text(f"c.back() 是 0，删除下标 {index}", font=FONT, font_size=28, color="#fef3c7")
+            trim_text.move_to(formula.get_center())
+            self.play(
+                Transform(formula, trim_text),
+                color_cell(c_row.cells[index], TRIM_FILL, TRIM_STROKE),
+                run_time=0.3,
+            )
+            self.play(FadeOut(c_row.cells[index], shift=UP * 0.18), run_time=0.24)
+
+        keep_note = Text("size == 1 就停止：答案 0，空数组不能代表数字零", font=FONT, font_size=28, color="#bbf7d0")
+        keep_note.move_to(status.get_center())
+        self.play(mark_sorted(c_row.cells[0]), Transform(status, keep_note), run_time=0.6)
+        self.wait(0.6)
+        self.play(FadeOut(VGroup(heading, rows, status, formula)), run_time=0.4)
 
     def make_digit_row(self, name, values, offset, caption, ghost_indexes=None):
         ghost_indexes = ghost_indexes or set()

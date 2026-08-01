@@ -54,7 +54,16 @@ class BigIntegerCompareVisualization(Scene):
         lexical_group = self.show_same_length_compare()
         self.play(FadeOut(lexical_group), run_time=0.45)
 
+        branch_group = self.show_compare_branches()
+        self.play(FadeOut(branch_group), run_time=0.45)
+
         signed_group = self.show_signed_subtraction_flow()
+        self.play(FadeOut(signed_group), run_time=0.45)
+
+        zero_group = self.show_leading_zero_normalize()
+        self.play(FadeOut(zero_group), run_time=0.45)
+
+        self.play(FadeIn(signed_group), run_time=0.35)
         self.show_code_mapping(signed_group)
 
     def show_intro(self):
@@ -71,19 +80,19 @@ class BigIntegerCompareVisualization(Scene):
         return title, subtitle
 
     def show_length_compare(self):
-        question = Text("例题：12345 - 987654", font=FONT, font_size=36, color=WHITE)
+        question = Text("例题：999 - 1000", font=FONT, font_size=36, color=WHITE)
         question.move_to(UP * 1.45)
 
-        left_len = self.make_length_badge("len(12345)", "5")
-        right_len = self.make_length_badge("len(987654)", "6")
-        relation = Text("5 < 6", font=MONO_FONT, font_size=40, color="#fef3c7")
+        left_len = self.make_length_badge("len(999)", "3")
+        right_len = self.make_length_badge("len(1000)", "4")
+        relation = Text("3 < 4", font=MONO_FONT, font_size=40, color="#fef3c7")
         group = VGroup(left_len, relation, right_len).arrange(RIGHT, buff=0.5)
         group.next_to(question, DOWN, buff=0.55)
 
-        verdict = Text("长度不同：位数更多的数字一定更大", font=FONT, font_size=30, color=MUTED)
+        verdict = Text("长度不同：四位数一定比三位数更大", font=FONT, font_size=30, color=MUTED)
         verdict.next_to(group, DOWN, buff=0.55)
 
-        sign = self.make_sign_card("|12345| < |987654|", "答案需要负号")
+        sign = self.make_sign_card("|999| < |1000|", "答案需要负号")
         sign.next_to(verdict, DOWN, buff=0.38)
 
         self.play(FadeIn(question, shift=UP * 0.2), run_time=0.6)
@@ -137,33 +146,33 @@ class BigIntegerCompareVisualization(Scene):
         return VGroup(title, rows, pointer, note)
 
     def show_signed_subtraction_flow(self):
-        question = Text("回到 12345 - 987654：左边更小，先交换再减", font=FONT, font_size=33, color=WHITE)
+        question = Text("回到 999 - 1000：左边更小，先交换再减", font=FONT, font_size=33, color=WHITE)
         question.move_to(UP * 2.15)
 
         sign_card = self.make_sign_card("cmp(a, b) < 0", 'sign = "-"')
         sign_card.to_edge(LEFT, buff=0.62).shift(UP * 0.65)
 
-        a_row = self.make_digit_row("big", [4, 5, 6, 7, 8, 9], UP * 0.45, "987654")
-        b_row = self.make_digit_row("small", [5, 4, 3, 2, 1, 0], DOWN * 0.72, "12345 补 0", ghost_indexes={5})
-        c_row = self.make_digit_row("diff", [" "] * 6, DOWN * 1.88, "绝对值差")
+        a_row = self.make_digit_row("big", [0, 0, 0, 1], UP * 0.45, "1000")
+        b_row = self.make_digit_row("small", [9, 9, 9, 0], DOWN * 0.72, "999 补 0", ghost_indexes={3})
+        c_row = self.make_digit_row("diff", [" "] * 4, DOWN * 1.88, "绝对值差")
         rows = VGroup(a_row, b_row, c_row).scale(0.66).move_to(RIGHT * 2.15 + DOWN * 0.12)
 
         flow = VGroup(
-            Text("1. 比较：12345 更小", font=FONT, font_size=24, color=WHITE),
+            Text("1. 比较：999 更小", font=FONT, font_size=24, color=WHITE),
             Text("2. 记录：sign = '-'", font=FONT, font_size=24, color=WHITE),
-            Text("3. 交换：987654 - 12345", font=FONT, font_size=24, color=WHITE),
+            Text("3. 交换：1000 - 999", font=FONT, font_size=24, color=WHITE),
             Text("4. 调用 subtractAbs", font=FONT, font_size=24, color=WHITE),
         ).arrange(DOWN, aligned_edge=LEFT, buff=0.18)
         flow.next_to(sign_card, DOWN, buff=0.42, aligned_edge=LEFT)
 
-        formula = Text("diff = 975309，最终输出：-975309", font=FONT, font_size=31, color="#bbf7d0")
+        formula = Text("diff = 1，最终输出：-1", font=FONT, font_size=31, color="#bbf7d0")
         formula.move_to(DOWN * 2.95)
 
         self.play(FadeIn(question, shift=UP * 0.15), run_time=0.45)
         self.play(FadeIn(sign_card, shift=UP * 0.16), LaggedStart(*[Write(line) for line in flow], lag_ratio=0.18), run_time=1.2)
         self.play(FadeIn(rows, shift=UP * 0.2), run_time=0.8)
 
-        result_digits = [9, 0, 3, 5, 7, 9]
+        result_digits = [1, 0, 0, 0]
         positions = [cell.get_center() for cell in a_row.cells]
         pointer = make_pointer("i", POINTER_PINK).scale(0.78)
         pointer.move_to(pointer_position(positions[0]) + RIGHT * 0.02)
@@ -189,9 +198,91 @@ class BigIntegerCompareVisualization(Scene):
                 run_time=0.16 if fast else 0.24,
             )
 
-        self.play(FadeOut(pointer), FadeIn(formula, shift=UP * 0.1), run_time=0.55)
+        trim_text = Text("去掉前导零：diff = 0001 -> 1", font=FONT, font_size=28, color="#fef3c7")
+        trim_text.move_to(formula.get_center())
+        self.play(
+            Transform(formula, trim_text),
+            FadeOut(pointer),
+            c_row.cells[3].animate.set_fill("#334155", opacity=0.45).set_stroke("#64748b", width=1.5),
+            run_time=0.55,
+        )
+        self.play(Transform(formula, Text("diff = 1，最终输出：-1", font=FONT, font_size=31, color="#bbf7d0").move_to(formula.get_center())), run_time=0.55)
         self.wait(0.75)
         return VGroup(question, sign_card, flow, rows, formula)
+
+    def show_compare_branches(self):
+        """镜头3：比较函数固定返回 1 / 0 / -1，三条分支依次点亮。"""
+        title = Text("比较函数约定：只输出三个值之一", font=FONT, font_size=33, color=WHITE)
+        title.move_to(UP * 2.15)
+
+        one = self.make_branch_card("return 1", "x > y：第一位不同时 x 更大", WIN_FILL, WIN_STROKE)
+        zero = self.make_branch_card("return 0", "x == y：扫描完也没有不同", LENGTH_FILL, LENGTH_STROKE)
+        minus = self.make_branch_card("return -1", "x < y：长度小或首位更小", SIGN_FILL, SIGN_STROKE)
+        cards = VGroup(one, zero, minus).arrange(RIGHT, buff=0.5)
+        cards.next_to(title, DOWN, buff=0.55)
+
+        note = Text("减号方向的依据就是返回值：-1 时交换并加负号", font=FONT, font_size=28, color="#fef3c7")
+        note.next_to(cards, DOWN, buff=0.55)
+
+        self.play(FadeIn(title, shift=UP * 0.15), run_time=0.5)
+        self.play(FadeIn(one, shift=UP * 0.14), run_time=0.55)
+        self.play(FadeIn(zero, shift=UP * 0.14), run_time=0.55)
+        self.play(FadeIn(minus, shift=UP * 0.14), run_time=0.55)
+        self.play(Write(note), run_time=0.6)
+        self.wait(0.7)
+        return VGroup(title, cards, note)
+
+    def show_leading_zero_normalize(self):
+        """镜头5：000123 先归一化为 123，再参与比较。"""
+        title = Text("先归一化：000123 的前导零不能参与比较", font=FONT, font_size=33, color=WHITE)
+        title.move_to(UP * 2.1)
+
+        row = self.make_digit_row("x", list("000123"), UP * 0.95, "原始字符串")
+        pointer = self.make_top_pointer("i", POINTER_BLUE)
+        pointer.move_to(self.top_pointer_position(row.cells[0].get_center()))
+
+        status = Text("找到第一个非零数字，跳过前面的 0", font=FONT, font_size=27, color=MUTED)
+        status.next_to(row, DOWN, buff=0.6)
+
+        self.play(FadeIn(title, shift=UP * 0.15), FadeIn(row, shift=UP * 0.14), FadeIn(pointer), run_time=0.7)
+        self.play(Write(status), run_time=0.55)
+
+        for index in range(3):
+            msg = Text(f"x[{index}] 是 0：跳过", font=FONT, font_size=26, color="#fed7aa")
+            msg.move_to(status.get_center())
+            self.play(
+                pointer.animate.move_to(self.top_pointer_position(row.cells[index + 1].get_center())),
+                color_cell(row.cells[index], "#334155", "#64748b"),
+                Transform(status, msg),
+                run_time=0.35,
+            )
+
+        done_text = Text("归一化后 x = 123：长度 3，再和别的数正常比较", font=FONT, font_size=27, color="#bbf7d0")
+        done_text.move_to(status.get_center())
+        self.play(
+            LaggedStart(*[mark_sorted(cell) for cell in row.cells[3:]], lag_ratio=0.12),
+            FadeOut(pointer),
+            Transform(status, done_text),
+            run_time=0.7,
+        )
+        self.wait(0.7)
+        return VGroup(title, row, status)
+
+    def make_branch_card(self, headline, caption, fill, stroke):
+        box = RoundedRectangle(
+            width=3.1,
+            height=1.25,
+            corner_radius=0.12,
+            stroke_width=2.5,
+            stroke_color=stroke,
+            fill_color=fill,
+            fill_opacity=0.92,
+        )
+        head = Text(headline, font=MONO_FONT, weight="BOLD", font_size=29, color=WHITE)
+        cap = Text(caption, font=FONT, font_size=19, color="#e0f2fe")
+        content = VGroup(head, cap).arrange(DOWN, buff=0.12)
+        content.move_to(box.get_center())
+        return VGroup(box, content)
 
     def make_top_pointer(self, label, color):
         triangle = Triangle(fill_color=color, fill_opacity=1, stroke_width=0).scale(0.12).rotate(PI)

@@ -45,9 +45,9 @@ class BigIntegerAdditionVisualization(Scene):
     def construct(self):
         self.camera.background_color = BACKGROUND
 
-        a_digits = [5, 6, 7, 8, 9]
-        b_digits = [5, 6, 7, 8, 0]
-        result_digits = [0, 3, 5, 7, 0, 1]
+        a_digits = [7, 8, 9]
+        b_digits = [5, 6, 0]
+        result_digits = [2, 5, 0, 1]
 
         title, subtitle = self.show_intro()
         self.play(VGroup(title, subtitle).animate.to_edge(UP, buff=0.22).scale(0.68), run_time=0.8)
@@ -55,8 +55,8 @@ class BigIntegerAdditionVisualization(Scene):
         storage_group = self.show_reverse_storage()
         self.play(FadeOut(storage_group), run_time=0.45)
 
-        a_row = self.make_digit_row("a", a_digits, UP * 1.45, "98765 的反向数组")
-        b_row = self.make_digit_row("b", b_digits, UP * 0.2, "8765 的反向数组，缺位补 0", ghost_indexes={4})
+        a_row = self.make_digit_row("a", a_digits, UP * 1.45, "987 的反向数组")
+        b_row = self.make_digit_row("b", b_digits, UP * 0.2, "65 的反向数组，缺位补 0", ghost_indexes={2})
         c_row = self.make_digit_row("c", [" "] * len(result_digits), DOWN * 1.05, "结果数组 c 逐位生成")
 
         rows = VGroup(a_row, b_row, c_row)
@@ -85,13 +85,13 @@ class BigIntegerAdditionVisualization(Scene):
         self.play(FadeIn(i_pointer), FadeIn(carry_group), FadeIn(status), run_time=0.6)
 
         carry = 0
-        for i in range(5):
+        for i in range(3):
             a_value = a_digits[i]
             b_value = b_digits[i]
             total = carry + a_value + b_value
             digit = total % 10
             next_carry = total // 10
-            fast = i >= 2
+            fast = i >= 1
 
             self.play(i_pointer.animate.move_to(pointer_position(positions[i])), run_time=0.22 if fast else 0.36)
 
@@ -135,14 +135,14 @@ class BigIntegerAdditionVisualization(Scene):
         final_note.move_to(formula.get_center())
         self.play(Transform(formula, final_note), run_time=0.55)
         self.play(
-            i_pointer.animate.move_to(pointer_position(c_row.cells[5].get_center())),
-            color_cell(c_row.cells[5], CARRY_FILL, CARRY_STROKE),
+            i_pointer.animate.move_to(pointer_position(c_row.cells[3].get_center())),
+            color_cell(c_row.cells[3], CARRY_FILL, CARRY_STROKE),
             run_time=0.45,
         )
-        self.play(self.update_cell_text(c_row.cells[5], 1), run_time=0.35)
-        self.play(mark_sorted(c_row.cells[5]), run_time=0.3)
+        self.play(self.update_cell_text(c_row.cells[3], 1), run_time=0.35)
+        self.play(mark_sorted(c_row.cells[3]), run_time=0.3)
 
-        answer = Text("c = [0, 3, 5, 7, 0, 1]，倒序输出：107530", font=FONT, font_size=32, color="#bbf7d0")
+        answer = Text("c = [2, 5, 0, 1]，倒序输出：1052", font=FONT, font_size=32, color="#bbf7d0")
         answer.move_to(formula.get_center())
         self.play(
             Transform(formula, answer),
@@ -169,14 +169,14 @@ class BigIntegerAdditionVisualization(Scene):
         return title, subtitle
 
     def show_reverse_storage(self):
-        normal_title = Text("输入：98765 + 8765", font=FONT, font_size=34, color=WHITE)
+        normal_title = Text("输入：987 + 65", font=FONT, font_size=34, color=WHITE)
         normal_title.move_to(UP * 1.25)
 
         vertical = VGroup(
-            Text("  98765", font=MONO_FONT, font_size=42, color=WHITE),
-            Text("+  8765", font=MONO_FONT, font_size=42, color=WHITE),
-            Line(LEFT * 1.45, RIGHT * 1.45, color=MUTED, stroke_width=3),
-            Text("107530", font=MONO_FONT, font_size=42, color="#bbf7d0"),
+            Text("  987", font=MONO_FONT, font_size=42, color=WHITE),
+            Text("+  65", font=MONO_FONT, font_size=42, color=WHITE),
+            Line(LEFT * 1.2, RIGHT * 1.2, color=MUTED, stroke_width=3),
+            Text("1052", font=MONO_FONT, font_size=42, color="#bbf7d0"),
         ).arrange(DOWN, aligned_edge=RIGHT, buff=0.12)
         vertical.next_to(normal_title, DOWN, buff=0.35)
 
@@ -187,8 +187,8 @@ class BigIntegerAdditionVisualization(Scene):
         self.play(Write(hint), run_time=0.8)
         self.wait(0.7)
 
-        reverse_a = Text("98765 -> a = [5, 6, 7, 8, 9]", font=MONO_FONT, font_size=29, color="#bae6fd")
-        reverse_b = Text(" 8765 -> b = [5, 6, 7, 8]", font=MONO_FONT, font_size=29, color="#fecdd3")
+        reverse_a = Text("987 -> a = [7, 8, 9]", font=MONO_FONT, font_size=29, color="#bae6fd")
+        reverse_b = Text(" 65 -> b = [5, 6]，缺位补 0", font=MONO_FONT, font_size=29, color="#fecdd3")
         reverse_group = VGroup(reverse_a, reverse_b).arrange(DOWN, aligned_edge=LEFT, buff=0.22)
         reverse_group.next_to(hint, DOWN, buff=0.38)
         self.play(FadeIn(reverse_group, shift=UP * 0.18), run_time=0.8)

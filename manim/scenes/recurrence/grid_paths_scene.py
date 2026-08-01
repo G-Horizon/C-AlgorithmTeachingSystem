@@ -260,13 +260,15 @@ class RecurrenceGridPathsVisualization(Scene):
 
         code = self.make_code_block(
             [
-                "// boundary",
-                "dp[i][1] = 1;",
-                "dp[1][j] = 1;",
+                "for (int i = 1; i <= n; i++) dp[i][1] = 1;",
+                "for (int j = 1; j <= m; j++) dp[1][j] = 1;",
                 "",
-                "// transition",
-                "dp[i][j] = dp[i-1][j]",
-                "         + dp[i][j-1];",
+                "for (int i = 2; i <= n; i++) {",
+                "    for (int j = 2; j <= m; j++) {",
+                "        dp[i][j] = dp[i-1][j] + dp[i][j-1];",
+                "    }",
+                "}",
+                "cout << dp[n][m];",
             ]
         )
         code.next_to(grid, RIGHT, buff=0.62)
@@ -275,20 +277,20 @@ class RecurrenceGridPathsVisualization(Scene):
         self.play(FadeIn(grid, shift=RIGHT * 0.1), FadeIn(code, shift=LEFT * 0.1), run_time=0.7)
         self.play(Create(answer_ring), FadeIn(answer_text, shift=UP * 0.08), run_time=0.45)
 
-        init_highlight = SurroundingRectangle(VGroup(code.lines[1], code.lines[2]), color=BOUNDARY_COLOR, buff=0.07, stroke_width=2.6)
+        init_highlight = SurroundingRectangle(VGroup(code.lines[0], code.lines[1]), color=BOUNDARY_COLOR, buff=0.07, stroke_width=2.6)
         self.play(
             Create(init_highlight),
+            code.lines[0].animate.set_color(TRACE_COLOR),
             code.lines[1].animate.set_color(TRACE_COLOR),
-            code.lines[2].animate.set_color(TRACE_COLOR),
             run_time=0.46,
         )
         self.wait(0.12)
 
-        formula_highlight = SurroundingRectangle(VGroup(code.lines[5], code.lines[6]), color=TARGET_COLOR, buff=0.07, stroke_width=2.6)
+        formula_highlight = SurroundingRectangle(VGroup(code.lines[4], code.lines[5]), color=TARGET_COLOR, buff=0.07, stroke_width=2.6)
         self.play(
             Transform(init_highlight, formula_highlight),
+            code.lines[4].animate.set_color(TRACE_COLOR),
             code.lines[5].animate.set_color(TRACE_COLOR),
-            code.lines[6].animate.set_color(TRACE_COLOR),
             run_time=0.52,
         )
 
@@ -418,7 +420,7 @@ class RecurrenceGridPathsVisualization(Scene):
         title = Text("路径计数写法", font=FONT, weight="BOLD", font_size=22, color=SOURCE_COLOR)
         box = RoundedRectangle(
             width=6.75,
-            height=3.45,
+            height=3.9,
             corner_radius=0.08,
             stroke_width=2.2,
             stroke_color=SOURCE_COLOR,
@@ -427,11 +429,11 @@ class RecurrenceGridPathsVisualization(Scene):
         )
 
         left_x = -box.width / 2 + 0.36
-        title.move_to(RIGHT * (left_x + title.width / 2) + UP * 1.28)
+        title.move_to(RIGHT * (left_x + title.width / 2) + UP * 1.45)
 
         code_lines = VGroup()
-        start_y = 0.82
-        line_gap = 0.34
+        start_y = 1.05
+        line_gap = 0.30
         for index, line in enumerate(lines):
             text = Text(line if line else " ", font=MONO_FONT, font_size=17, color=MUTED)
             text.move_to(RIGHT * (left_x + text.width / 2) + UP * (start_y - index * line_gap))

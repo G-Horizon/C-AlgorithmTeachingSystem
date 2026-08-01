@@ -78,6 +78,7 @@ class SelectionSortVisualization(Scene):
 
         self.play(FadeIn(pointers), run_time=0.45)
 
+        sorted_label = None
         n = len(values)
         for i in range(n - 1):
             fast = i >= 2
@@ -167,6 +168,14 @@ class SelectionSortVisualization(Scene):
                 self.play(Transform(comparison_text, keep_text), run_time=0.28 if fast else 0.42)
 
             self.play(mark_sorted(cells[i]), run_time=0.32 if fast else 0.45)
+            sorted_region = VGroup(*cells[:i + 1])
+            new_sorted_label = Text("已排序区域", font=FONT, font_size=24, color="#86efac")
+            new_sorted_label.next_to(sorted_region, UP, buff=0.18)
+            if sorted_label is None:
+                sorted_label = new_sorted_label
+                self.play(FadeIn(sorted_label, shift=DOWN * 0.1), run_time=0.25 if fast else 0.35)
+            else:
+                self.play(Transform(sorted_label, new_sorted_label), run_time=0.25 if fast else 0.35)
             summary = Text("已排序区向右扩大一格", font=FONT, font_size=28, color=WHITE)
             summary.to_edge(DOWN, buff=0.38)
             self.play(Transform(status, summary), run_time=0.28 if fast else 0.4)
@@ -181,6 +190,7 @@ class SelectionSortVisualization(Scene):
             FadeOut(indices),
             FadeOut(comparison_text),
             FadeOut(status),
+            FadeOut(sorted_label),
             run_time=0.8,
         )
         self.wait(0.7)

@@ -276,17 +276,51 @@ class BigIntegerStorageVisualization(BigIntegerIntroBase):
         formula = Text("'7' - '0' = 7", font=MONO_FONT, font_size=36, color="#fef3c7")
         formula.next_to(row, DOWN, buff=0.55)
 
-        left = make_label_box("字符 '7'", STRING_FILL, STRING_STROKE, width=2.15, height=0.75, font_size=25)
-        right = make_label_box("数字 7", ARRAY_FILL, ARRAY_STROKE, width=2.0, height=0.75, font_size=25)
-        bridge = Text("- '0'", font=MONO_FONT, font_size=30, color=MUTED)
-        bridge_group = VGroup(left, bridge, right).arrange(RIGHT, buff=0.22)
-        bridge_group.next_to(formula, DOWN, buff=0.38)
-
         self.play(FadeIn(heading, shift=UP * 0.14), FadeIn(row, shift=UP * 0.14), run_time=0.75)
         self.play(color_cell(row.cells[0], COMPARE_FILL, "#fde68a"), FadeIn(formula, shift=UP * 0.12), run_time=0.65)
-        self.play(FadeIn(bridge_group, shift=UP * 0.12), run_time=0.65)
+        staircase_group = self.show_ascii_staircase(formula)
         self.wait(0.7)
-        return VGroup(heading, row, formula, bridge_group)
+        return VGroup(heading, row, formula, staircase_group)
+
+    def show_ascii_staircase(self, formula):
+        """ASCII 台阶：字符 '0'..'9' 的编号逐级上升，'7' - '0' = 7。"""
+        steps = VGroup()
+        for digit in range(10):
+            box = RoundedRectangle(
+                width=0.46,
+                height=0.46,
+                corner_radius=0.07,
+                stroke_width=2,
+                stroke_color="#94a3b8",
+                fill_color="#1e293b",
+                fill_opacity=0.95,
+            )
+            char_text = Text(f"'{digit}'", font=MONO_FONT, weight="BOLD", font_size=19, color=WHITE)
+            char_text.move_to(box.get_center())
+            code_text = Text(f"{48 + digit}", font=MONO_FONT, font_size=13, color="#94a3b8")
+            code_text.next_to(box, DOWN, buff=0.05)
+            step = VGroup(box, char_text, code_text)
+            step.move_to(LEFT * 2.2 + RIGHT * digit * 0.38 + UP * digit * 0.18)
+            steps.add(step)
+
+        steps.next_to(formula, DOWN, buff=0.42)
+        start_point = steps[0].get_center() + LEFT * 0.6
+        end_point = steps[7].get_center() + LEFT * 0.6
+        gap = DoubleArrow(start_point, end_point, color="#fde68a", stroke_width=3.5, buff=0)
+        gap_label = Text("差 7：55 - 48", font=MONO_FONT, font_size=21, color="#fef3c7")
+        gap_label.next_to(gap, LEFT, buff=0.16)
+        note = Text("ASCII 表里字符都有编号：'0' 是 48，'7' 是 55，相减就是数字 7", font=FONT, font_size=22, color=MUTED)
+        note.next_to(steps, DOWN, buff=0.3)
+
+        self.play(FadeIn(steps, shift=UP * 0.12), run_time=0.75)
+        self.play(
+            steps[0][0].animate.set_fill(OK_FILL, opacity=1).set_stroke(OK_STROKE, width=3),
+            steps[7][0].animate.set_fill(COMPARE_FILL, opacity=1).set_stroke("#fde68a", width=3),
+            run_time=0.5,
+        )
+        self.play(GrowArrow(gap), FadeIn(gap_label, shift=UP * 0.1), run_time=0.6)
+        self.play(FadeIn(note, shift=UP * 0.1), run_time=0.5)
+        return VGroup(steps, gap, gap_label, note)
 
     def show_array_conversion(self):
         heading = Text("把字符逐个落入数组，才方便计算", font=FONT, font_size=33, color=WHITE)
