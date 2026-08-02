@@ -18,6 +18,7 @@ $ErrorActionPreference = "Stop"
 
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $RootPath = $Root.Path
+Set-Location -LiteralPath $RootPath
 $ScriptPath = $PSCommandPath
 if ([string]::IsNullOrWhiteSpace($ScriptPath)) {
     $ScriptPath = $MyInvocation.MyCommand.Path
@@ -283,6 +284,9 @@ try {
     $rendered = 0
     $skipped = 0
     $failed = @()
+    $total = $renderQueue.Count
+    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $done = 0
 
     foreach ($item in $renderQueue) {
         if (-not $started) {
@@ -298,6 +302,7 @@ try {
         }
 
         $visited += 1
+        $lastStatus = ""
         $scenePath = Join-Path $RootPath $item.SceneFile
         $sceneStem = [System.IO.Path]::GetFileNameWithoutExtension($item.SceneFile)
         $expectedOutput = Join-Path $RootPath ("media\videos\{0}\{1}\{2}.mp4" -f $sceneStem, $qualityDir, $item.SceneClass)
@@ -307,12 +312,11 @@ try {
         if (-not (Test-Path -LiteralPath $scenePath)) {
             Write-Log ("FAILED: Scene file not found: {0}" -f $scenePath)
             $failed += $item
-            continue
-        }
-
-        if ((Test-Path -LiteralPath $expectedOutput) -and -not $Force) {
+            $lastStatus = "MISSING"
+        } elseif ((Test-Path -LiteralPath $expectedOutput) -and -not $Force) {
             Write-Log ("SKIP: Existing output found: {0}" -f $expectedOutput)
             $skipped += 1
+            $lastStatus = "SKIP"
         } else {
             if ((Test-Path -LiteralPath $expectedOutput) -and $Force) {
                 Write-Log ("FORCE: Removing existing output before render: {0}" -f $expectedOutput)
@@ -323,20 +327,32 @@ try {
             if ($DryRun -and $exitCode -eq 0) {
                 $rendered += 1
                 Write-Log ("DRY RUN: Would render output: {0}" -f $expectedOutput)
+                $lastStatus = "DRY"
             } elseif ($exitCode -eq 0 -and (Test-Path -LiteralPath $expectedOutput)) {
                 $rendered += 1
                 Write-Log ("DONE: {0}" -f $expectedOutput)
+                $lastStatus = "OK"
             } else {
                 $failed += $item
                 Write-Log ("FAILED: {0}, exitCode={1}, expectedOutput={2}" -f $item.SceneClass, $exitCode, $expectedOutput)
+                $lastStatus = "FAIL"
             }
         }
+
+        $done += 1
+        $elapsed = $stopwatch.Elapsed
+        $avgSeconds = $elapsed.TotalSeconds / $done
+        $eta = (Get-Date).AddSeconds($avgSeconds * ($total - $done)).ToString("HH:mm")
+        Write-Log ("PROGRESS [{0}/{1}] {2:P0} {3} {4} {5} elapsed={6} ETA~{7}" -f $done, $total, ($done / $total), $item.Id, $item.SceneClass, $lastStatus, $elapsed.ToString("hh\:mm\:ss"), $eta)
+        Write-Progress -Activity "Manim HD Render ($qualityDir)" -Status ("[{0}/{1}] {2} {3} {4}" -f $done, $total, $item.Id, $item.SceneClass, $lastStatus) -PercentComplete (($done / $total) * 100)
 
         if ($DelaySeconds -gt 0) {
             Write-Log ("Sleeping {0} second(s) before next item." -f $DelaySeconds)
             Start-Sleep -Seconds $DelaySeconds
         }
     }
+
+    Write-Progress -Activity "Manim HD Render ($qualityDir)" -Completed
 
     Write-Log ("HD render queue finished. visited={0}, rendered={1}, skipped={2}, failed={3}" -f $visited, $rendered, $skipped, $failed.Count)
 

@@ -227,7 +227,7 @@ class BigIntegerMultiplySmallVisualization(Scene):
             trim_text.move_to(formula.get_center())
             self.play(
                 Transform(formula, trim_text),
-                color_cell(c_row.cells[index], "#7c2d12", WARN_STROKE),
+                color_cell(c_row.cells[index], "#7c2d12", MULTIPLY_STROKE),
                 run_time=0.26,
             )
             self.play(FadeOut(c_row.cells[index], shift=UP * 0.16), run_time=0.2)

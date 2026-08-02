@@ -165,7 +165,7 @@ class BigIntegerCompareVisualization(Scene):
         ).arrange(DOWN, aligned_edge=LEFT, buff=0.18)
         flow.next_to(sign_card, DOWN, buff=0.42, aligned_edge=LEFT)
 
-        formula = Text("diff = 1，最终输出：-1", font=FONT, font_size=31, color="#bbf7d0")
+        formula = Text("先得到 diff = [1, 0, 0, 0]，还需要去掉前导零", font=FONT, font_size=28, color=WHITE)
         formula.move_to(DOWN * 2.95)
 
         self.play(FadeIn(question, shift=UP * 0.15), run_time=0.45)
@@ -198,15 +198,19 @@ class BigIntegerCompareVisualization(Scene):
                 run_time=0.16 if fast else 0.24,
             )
 
+        self.play(FadeIn(formula, shift=UP * 0.1), FadeOut(pointer), run_time=0.5)
+        self.wait(0.3)
+
         trim_text = Text("去掉前导零：diff = 0001 -> 1", font=FONT, font_size=28, color="#fef3c7")
         trim_text.move_to(formula.get_center())
         self.play(
             Transform(formula, trim_text),
-            FadeOut(pointer),
             c_row.cells[3].animate.set_fill("#334155", opacity=0.45).set_stroke("#64748b", width=1.5),
             run_time=0.55,
         )
-        self.play(Transform(formula, Text("diff = 1，最终输出：-1", font=FONT, font_size=31, color="#bbf7d0").move_to(formula.get_center())), run_time=0.55)
+        final_text = Text("diff = 1，最终输出：-1", font=FONT, font_size=31, color="#bbf7d0")
+        final_text.move_to(formula.get_center())
+        self.play(Transform(formula, final_text), run_time=0.55)
         self.wait(0.75)
         return VGroup(question, sign_card, flow, rows, formula)
 

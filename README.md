@@ -169,6 +169,7 @@ powershell.exe -ExecutionPolicy Bypass -File scripts/check_demo.ps1 -CleanClone
 
 - 9 章课程导航、章节进度、继续学习入口与课时完成状态。
 - Manim 动画播放、知识标签、理解路径和 C++ 示例映射。
+- 冒泡排序互动实验（PixiJS）：拖拽数字、分步执行、自动演示，动画状态与当前代码行和儿童化说明实时同步；课程页可在“互动实验 / 视频讲解”间切换，视频作为兜底。
 - Monaco C++17 编辑器、草稿自动保存与一键提交。
 - 公开测试点输入输出对比、Accepted / Wrong Answer / Compile Error 等状态。
 - 后端提交历史与浏览器本地兜底。
@@ -213,6 +214,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check_demo.ps1 -
 - 当前默认 `JUDGE_ADAPTER=local-process` 仅用于本地 MVP 演示；正式部署应启用 Docker 沙箱或外部 OJ Adapter。
 - 教师看板当前基于提交记录与演示学生标记聚合；下一阶段将接入真实账号、班级与时间范围筛选。
 - 搜索与回溯 10 个课时、贪心 10 个课时、分治 8 个课时、BFS 9 个课时与动态规划 12 个课时均已完成动画接入。
+- 当前课堂试点以冒泡排序互动实验为样板，扩展其他排序课时；执行计划见 [课堂互动试用版一周排期](docs/课堂互动试用版一周排期.md)。
 - 后续重点是行为埋点、个性化复习路径、容器化部署与真实课堂试点评估。
 
 ## 参赛项目的一句话价值

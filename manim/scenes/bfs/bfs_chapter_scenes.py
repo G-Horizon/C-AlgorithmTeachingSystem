@@ -30,7 +30,7 @@ GRAY_LIGHT = "#94a3b8"
 
 
 class BfsScene(Scene):
-    pace_factor = 3.2
+    pace_factor = 4.6
 
     def setup(self):
         self.camera.background_color = BACKGROUND
@@ -96,16 +96,16 @@ class BfsScene(Scene):
         cells.move_to(center)
         return cells
 
-    def code_panel(self, lines, title="代码映射", width=6.2, highlight=None):
+    def code_panel(self, lines, title="代码映射", width=6.2, highlight=None, font_size=19, buff=0.12):
         labels = VGroup(*[
             Text(
                 line,
                 font=MONO_FONT,
-                font_size=19,
+                font_size=font_size,
                 color=YELLOW_LIGHT if i == highlight else (WHITE if i else BLUE_LIGHT),
             )
             for i, line in enumerate(lines)
-        ]).arrange(DOWN, aligned_edge=LEFT, buff=0.12)
+        ]).arrange(DOWN, aligned_edge=LEFT, buff=buff)
         heading = Text(title, font=FONT, font_size=19, color=MUTED)
         content = VGroup(heading, labels).arrange(DOWN, aligned_edge=LEFT, buff=0.16)
         box = RoundedRectangle(
@@ -155,7 +155,7 @@ class BfsQueueFifoVisualization(BfsScene):
         # 镜头 4：与栈的后进先出快速对比
         stack_cells = VGroup(*[
             self.card(v, width=1.0, height=0.66, fill=PURPLE, stroke=PURPLE_LIGHT) for v in ["A", "B", "C"]
-        ]).arrange(DOWN, buff=0.06).to_edge(RIGHT, buff=2.3).shift(UP * 0.85)
+        ]).arrange(UP, buff=0.06).to_edge(RIGHT, buff=2.3).shift(UP * 0.85)
         stack_border = SurroundingRectangle(stack_cells, buff=0.12, color=SLATE_LIGHT, stroke_width=2, corner_radius=0.1)
         stack_label = Text("栈 LIFO：后进先出", font=FONT, font_size=21, color=PURPLE_LIGHT).next_to(stack_border, DOWN, buff=0.16)
         queue_label = Text("队列 FIFO：先进先出", font=FONT, font_size=21, color=GREEN_LIGHT).next_to(q, DOWN, buff=1.05)
@@ -168,9 +168,7 @@ class BfsQueueFifoVisualization(BfsScene):
         self.wait(0.45)
 
         # 镜头 5：空队列时循环结束
-        order_caption = self.card("当前处理", width=2.2, fill=SLATE, stroke=ORANGE_LIGHT, size=21, font=FONT) \
-            .to_edge(LEFT, buff=1.0).shift(DOWN * 0.2)
-        self.play(FadeOut(order_caption), run_time=0.2)
+        self.play(FadeOut(current_label), run_time=0.2)
         for cell, name in zip(list(q[1][:]) + [d, e], ["B", "C", "D", "E"]):
             self.play(cell.animate.set_opacity(0.12), run_time=0.2)
         empty = self.card("队列为空  →  while (!q.empty()) 循环结束", width=6.6, fill=GREEN, stroke=GREEN_LIGHT, size=20, font=FONT)
@@ -222,17 +220,6 @@ class BfsLevelExpansionVisualization(BfsScene):
         self.play(FadeIn(dist0), run_time=0.28)
         self.wait(0.35)
 
-        def rebuild(old, values, fills, strokes, sep=None):
-            new = self.queue_visual(values, center=queue_center, fills=fills, strokes=strokes)
-            self.play(FadeOut(old), FadeIn(new), run_time=0.3)
-            if sep is not None:
-                x = (new[1][sep].get_left().x + new[1][sep - 1].get_right().x) / 2
-                line = DashedLine([x, -1.7, 0], [x, 0.55, 0], color=YELLOW_LIGHT, stroke_width=2, dash_length=0.08)
-                cur = Text("当前层", font=FONT, font_size=18, color=YELLOW_LIGHT).next_to(line, UP, buff=0.08)
-                nxt = Text("下一层", font=FONT, font_size=18, color=GREEN_LIGHT).next_to(line, DOWN, buff=0.08)
-                self.play(Create(line), FadeIn(cur), FadeIn(nxt), run_time=0.3)
-            return new
-
         # 镜头 2：起点出队，相邻节点进入距离 1 的蓝色环
         self.play(FadeOut(q0), FadeOut(dist0), FadeIn(VGroup(*nodes[1:4])), run_time=0.4)
         q1 = self.queue_visual(["1", "2", "3"], center=queue_center)
@@ -240,7 +227,9 @@ class BfsLevelExpansionVisualization(BfsScene):
         self.wait(0.35)
 
         # 镜头 3：距离 1 的节点依次出队，距离 2 的节点加入队尾
-        self.play(FadeOut(q1), FadeIn(VGroup(*nodes[4:])), run_time=0.4)
+        self.play(FadeOut(q1), FadeIn(VGroup(*nodes[4:6])), run_time=0.35)
+        self.wait(0.2)
+        self.play(FadeIn(VGroup(*nodes[6:])), run_time=0.35)
         q2 = self.queue_visual(["2", "3", "4", "5"], center=queue_center, fills=[BLUE, BLUE, GREEN, GREEN],
                                strokes=[BLUE_LIGHT, BLUE_LIGHT, GREEN_LIGHT, GREEN_LIGHT])
         self.play(FadeIn(q2), run_time=0.3)
@@ -257,14 +246,15 @@ class BfsLevelExpansionVisualization(BfsScene):
         self.wait(0.35)
 
         # 镜头 4：队列被分隔线划成当前层和下一层
-        x_sep = (q4[1][0].get_left().x + q4[1][0].get_right().x) / 2
-        sep_line = DashedLine([x_sep, -1.7, 0], [x_sep, 0.55, 0], color=YELLOW_LIGHT, stroke_width=2, dash_length=0.08)
+        x_sep = (q4[1][0].get_left()[0] + q4[1][0].get_right()[0]) / 2
+        sep_line = DashedLine([x_sep, -1.85, 0], [x_sep, -2.75, 0], color=YELLOW_LIGHT, stroke_width=2, dash_length=0.08)
         cur = Text("当前层（已清空）", font=FONT, font_size=18, color=YELLOW_LIGHT).next_to(sep_line, UP, buff=0.08)
         nxt = Text("下一层", font=FONT, font_size=18, color=GREEN_LIGHT).next_to(sep_line, DOWN, buff=0.08)
         self.play(Create(sep_line), FadeIn(cur), FadeIn(nxt), run_time=0.35)
-        self.play(FadeIn(self.note("处理完第 1 层后，队内只剩第 2 层的节点")), run_time=0.42)
+        shot4_note = self.note("处理完第 1 层后，队内只剩第 2 层的节点")
+        self.play(FadeIn(shot4_note), run_time=0.42)
         self.wait(0.4)
-        self.play(FadeOut(sep_line), FadeOut(cur), FadeOut(nxt), FadeOut(q4), run_time=0.3)
+        self.play(FadeOut(sep_line), FadeOut(cur), FadeOut(nxt), FadeOut(q4), FadeOut(shot4_note), run_time=0.3)
 
         # 镜头 5：各层节点数与距离表同时出现
         rows = VGroup(
@@ -277,22 +267,23 @@ class BfsLevelExpansionVisualization(BfsScene):
         self.wait(0.4)
 
         # 代码面板：高亮 dist[v] = dist[u] + 1
+        self.play(FadeOut(table_title), FadeOut(rows), FadeOut(nodes), FadeOut(edges), run_time=0.35)
         panel = self.code_panel(
             ["dist[s] = 0;  q.push(s);",
              "while (!q.empty()) {",
              "  int u = q.front();  q.pop();",
              "  for (int v : adj[u])",
              "    if (dist[v] == -1) {",
-             "      dist[v] = dist[u] + 1;   // 高亮",
+             "      dist[v] = dist[u] + 1;  // 高亮",
              "      q.push(v);",
              "    }",
              "}"],
             title="层序扩散：距离更新", highlight=5,
         )
         panel.to_edge(DOWN, buff=0.7)
-        self.play(FadeOut(table_title), FadeOut(rows), FadeIn(panel, shift=UP * 0.1), run_time=0.6)
+        self.play(FadeIn(panel, shift=UP * 0.1), run_time=0.6)
         self.play(FadeIn(self.note("邻居入队时立刻赋 dist = dist[u] + 1，避免重复入队")), run_time=0.5)
-        self.wait(0.7)
+        self.wait(0.9)
 
 
 class BfsGridVisualization(BfsScene):
@@ -333,22 +324,23 @@ class BfsGridVisualization(BfsScene):
         grid[idx(source)].set_fill(PURPLE).set_stroke(PURPLE_LIGHT, width=3)
         grid[idx(target)].set_fill(GREEN).set_stroke(GREEN_LIGHT, width=3)
         self.play(FadeIn(s_tag), FadeIn(t_tag), run_time=0.35)
-        queue_card = self.card("队首：(0, 0)  dist = 0", width=4.1, fill=PURPLE, stroke=PURPLE_LIGHT, size=19, font=MONO_FONT)
+        queue_card = self.card("队首：(0, 0)  dist = 0", width=4.1, fill=PURPLE, stroke=PURPLE_LIGHT, size=19, font=FONT)
         queue_card.to_edge(RIGHT, buff=0.5).shift(UP * 1.1)
         self.play(FadeIn(queue_card, shift=LEFT * 0.15), run_time=0.35)
         self.wait(0.4)
 
-        def cell_center(cell):
-            return grid[idx(cell)].get_center()
+        def cell_pos(cell):
+            # 网格相对坐标（越界位置也可用）
+            return np.array([(cell[1] - 2) * 0.7 + grid.get_center()[0], (2 - cell[0]) * 0.7 + grid.get_center()[1], 0])
 
         marker = SurroundingRectangle(grid[idx(source)], buff=0.03, color=YELLOW_LIGHT, stroke_width=3)
         self.play(Create(marker), run_time=0.25)
 
         # 镜头 2：四个方向箭头依次尝试（起点处：右侧与下侧合法，上、左越界）
         def arrow_to(frm, to, color, dash=False):
-            arrow = Arrow(cell_center(frm), cell_center(to), buff=0.06, color=color, stroke_width=3)
+            arrow = Arrow(cell_pos(frm), cell_pos(to), buff=0.06, color=color, stroke_width=3)
             if dash:
-                arrow = DashedLine(cell_center(frm), cell_center(to), color=color, stroke_width=3, dash_length=0.07)
+                arrow = DashedLine(cell_pos(frm), cell_pos(to), color=color, stroke_width=3, dash_length=0.07)
             return arrow
 
         right_ok = arrow_to(source, (0, 1), GREEN_LIGHT)
@@ -403,12 +395,12 @@ class BfsGridVisualization(BfsScene):
             numbers.add(*num_texts)
             self.play(*cells_anim, run_time=0.22)
             self.play(*[FadeIn(t) for t in num_texts], run_time=0.22)
-            if layer_index in (2, 4, 6):
+            if layer_index in (2, 4):
                 self.wait(0.15)
         grid[idx(target)].set_fill(GREEN).set_stroke(GREEN_LIGHT, width=4)
         dist_card = self.card("dist[终点] = 8", width=3.4, fill=GREEN, stroke=GREEN_LIGHT, size=20, font=MONO_FONT)
-        dist_card.to_edge(RIGHT, buff=0.5).shift(UP * 0.7)
-        self.play(FadeIn(dist_card, shift=LEFT * 0.15), run_time=0.35)
+        dist_card.next_to(grid, DOWN, buff=0.35)
+        self.play(FadeIn(dist_card, shift=UP * 0.12), run_time=0.35)
         self.wait(0.4)
 
         # 镜头 5：重复入队反例变红，提示“入队即标记”
@@ -418,38 +410,39 @@ class BfsGridVisualization(BfsScene):
         dup_tag = Text("上 → 已访问：不入队", font=FONT, font_size=16, color=RED_LIGHT).next_to(grid[idx(dup_cell)], RIGHT, buff=0.3)
         self.play(Create(dup_arrow), FadeIn(dup_tag), run_time=0.32)
         self.play(grid[idx(dup_cell)].animate.set_stroke(RED_LIGHT, width=5), run_time=0.3)
-        bad_queue = self.queue_visual(["…", "12", "12", "…"], center=RIGHT * 2.6 + DOWN * 0.9,
+        bad_queue = self.queue_visual(["…", "12", "12", "…"], center=RIGHT * 2.4 + DOWN * 1.6,
                                       fills=[GRAY, RED, RED, GRAY], strokes=[GRAY_LIGHT, RED_LIGHT, RED_LIGHT, GRAY_LIGHT], size=18)
         self.play(FadeIn(bad_queue, shift=LEFT * 0.15), run_time=0.35)
-        self.play(FadeIn(self.note("若入队时不标记，同一格会被两个方向重复加入（变红）")), run_time=0.4)
+        shot5_note = self.note("若入队时不标记，同一格会被两个方向重复加入（变红）")
+        self.play(FadeIn(shot5_note), run_time=0.4)
         self.wait(0.4)
-        self.play(FadeOut(bad_queue), FadeOut(dup_arrow), FadeOut(dup_tag), run_time=0.25)
+        self.play(FadeOut(bad_queue), FadeOut(dup_arrow), FadeOut(dup_tag), FadeOut(shot5_note), run_time=0.25)
 
         # 检查顺序卡 + 代码面板
         checks = VGroup(
             self.card("① 边界", width=2.1, fill=SLATE, stroke=GRAY_LIGHT, font=FONT),
             self.card("② 障碍", width=2.1, fill=SLATE, stroke=ORANGE_LIGHT, font=FONT),
             self.card("③ 已访问", width=2.1, fill=SLATE, stroke=RED_LIGHT, font=FONT),
-        ).arrange(DOWN, buff=0.22).to_edge(RIGHT, buff=0.85)
-        self.play(FadeIn(dist_card), FadeOut(dist_card), run_time=0.1)
+        ).arrange(DOWN, buff=0.22).to_edge(RIGHT, buff=0.85).shift(DOWN * 0.35)
         self.play(LaggedStart(*[FadeIn(item) for item in checks], lag_ratio=0.14), run_time=0.5)
         self.wait(0.35)
-        self.play(FadeOut(checks), FadeOut(dist_card), FadeOut(marker), FadeOut(numbers), FadeOut(s_tag), FadeOut(t_tag), run_time=0.3)
+        self.play(FadeOut(checks), FadeOut(dist_card), FadeOut(marker), FadeOut(numbers),
+                  FadeOut(s_tag), FadeOut(t_tag), FadeOut(grid), run_time=0.3)
         panel = self.code_panel(
-            ["int dx[4] = {-1, 1, 0, 0}, dy[4] = {0, 0, -1, 1};",
+            ["int dx[4]={-1,1,0,0}, dy[4]={0,0,-1,1};",
              "queue<pair<int,int>> q;",
-             "vis[sx][sy] = 1; dist[sx][sy] = 0; q.push({sx, sy});",
+             "vis[sx][sy]=1; dist[sx][sy]=0; q.push({sx,sy});",
              "while (!q.empty()) {",
-             "  auto [x, y] = q.front(); q.pop();",
-             "  for (int k = 0; k < 4; k++) {",
-             "    int nx = x + dx[k], ny = y + dy[k];",
-             "    if (nx < 0 || nx >= n || ny < 0 || ny >= m) continue;",
-             "    if (vis[nx][ny]) continue;      // 入队即标记",
-             "    vis[nx][ny] = 1;",
-             "    dist[nx][ny] = dist[x][y] + 1; q.push({nx, ny});",
+             "  auto [x,y]=q.front(); q.pop();",
+             "  for (int k=0;k<4;k++) {",
+             "    int nx=x+dx[k], ny=y+dy[k];",
+             "    if (nx<0||nx>=n||ny<0||ny>=m) continue;",
+             "    if (vis[nx][ny]) continue;   // 入队即标记",
+             "    vis[nx][ny]=1;",
+             "    dist[nx][ny]=dist[x][y]+1; q.push({nx,ny});",
              "  }",
              "}"],
-            title="网格 BFS：方向数组 + vis + dist", highlight=8,
+            title="网格 BFS：方向数组 + vis + dist", highlight=8, font_size=16, buff=0.09, width=6.6,
         )
         panel.to_edge(DOWN, buff=0.7)
         self.play(FadeIn(panel, shift=UP * 0.1), run_time=0.6)
@@ -497,13 +490,13 @@ class BfsShortestProofVisualization(BfsScene):
 
         # 镜头 2：BFS 波纹按 0、1、2 层推进，短路线先触达终点
         rings = VGroup()
-        ring_labels = []
+        ring_labels = VGroup()
         for distance, radius in enumerate([0.5, 1.15, 1.8, 2.45, 3.1]):
             ring = Circle(radius=radius, stroke_color=[PURPLE_LIGHT, BLUE_LIGHT, GREEN_LIGHT, ORANGE_LIGHT, GRAY_LIGHT][distance],
                           stroke_width=3.5).move_to(s_node)
             rings.add(ring)
-            ring_labels.append(Text(f"第 {distance} 层", font=MONO_FONT, font_size=17, color=WHITE)
-                               .next_to(ring, RIGHT, buff=0.25))
+            ring_labels.add(Text(f"第 {distance} 层", font=MONO_FONT, font_size=17, color=WHITE)
+                            .next_to(ring, RIGHT, buff=0.25))
         self.play(Create(rings[0]), FadeIn(ring_labels[0]), run_time=0.3)
         short_dot = Dot(radius=0.13, color=GREEN_LIGHT).move_to(s_node)
         long_dot = Dot(radius=0.13, color=ORANGE_LIGHT).move_to(s_node)
@@ -512,7 +505,7 @@ class BfsShortestProofVisualization(BfsScene):
                   short_dot.animate.move_to(a_node), long_dot.animate.move_to(b_node), run_time=0.4)
         self.play(Create(rings[2]), FadeIn(ring_labels[2]),
                   short_dot.animate.move_to(t_node), long_dot.animate.move_to(c_node), run_time=0.42)
-        self.wait(0.35)
+        self.wait(0.2)
 
         # 镜头 3：终点距离锁定，后到长路线看到已访问后被丢弃
         lock = SurroundingRectangle(t_node, buff=0.14, color=YELLOW_LIGHT, stroke_width=3, corner_radius=0.3)
@@ -552,7 +545,7 @@ class BfsShortestProofVisualization(BfsScene):
         ).arrange(RIGHT, buff=0.3)
         title_c = Text("第一次到达就是最短距离，成立条件：", font=FONT, font_size=25, color=WHITE).next_to(conclusion, UP, buff=0.4)
         self.play(FadeIn(title_c), LaggedStart(*[FadeIn(item, shift=UP * 0.1) for item in conclusion], lag_ratio=0.15), run_time=0.65)
-        self.wait(0.7)
+        self.wait(1.0)
 
 
 class BfsPathRestoreVisualization(BfsScene):
@@ -604,7 +597,7 @@ class BfsPathRestoreVisualization(BfsScene):
         self.play(Transform(current, reverse_card[1]), FadeIn(reverse_card[0]), run_time=0.4)
         self.play(Transform(reverse_card, forward_card), run_time=0.42)
         self.play(FadeIn(self.note("前驱链天然是反向的；reverse 后才得到起点到终点的路径")), run_time=0.45)
-        self.wait(0.4)
+        self.wait(0.55)
 
         # 镜头 5：不可达终点没有前驱，单独判定
         self.play(FadeOut(nodes), FadeOut(reverse_card), FadeOut(forward_card), FadeOut(current),
@@ -621,7 +614,7 @@ class BfsPathRestoreVisualization(BfsScene):
 
         # 代码面板：pre 回溯
         panel = self.code_panel(
-            ["// BFS 中：第一次发现 v 时记录前驱",
+            ["// 第一次发现 v 时记录前驱",
              "pre[v] = u;  vis[v] = 1;  q.push(v);",
              "",
              "// 从终点回溯到起点",
@@ -634,7 +627,7 @@ class BfsPathRestoreVisualization(BfsScene):
         )
         panel.to_edge(DOWN, buff=0.7)
         self.play(FadeIn(panel, shift=UP * 0.1), run_time=0.6)
-        self.wait(0.7)
+        self.wait(1.0)
 
 
 class BfsMultiSourceVisualization(BfsScene):
@@ -677,7 +670,7 @@ class BfsMultiSourceVisualization(BfsScene):
         # 镜头 2：不同颜色波纹同步扩张，先到者锁定格子
         self.play(FadeOut(q_init), FadeOut(init_note), run_time=0.25)
         for distance in range(1, 4):
-            cells = [c for r in range(rows) for c in range(cols) if mdist[(r, c)] == distance]
+            cells = [(r, c) for r in range(rows) for c in range(cols) if mdist[(r, c)] == distance]
             anims = []
             for cell in cells:
                 fill = source_colors[owner[cell]]
@@ -693,19 +686,20 @@ class BfsMultiSourceVisualization(BfsScene):
         # 镜头 3：两股波纹相遇，已访问规则阻止重复处理
         tie_cell = (0, 4)
         self.play(FadeOut(lock_note), run_time=0.2)
-        meet_arrow = Arrow(grid[idx((0, 6))].get_center(), grid[idx(tie_cell)].get_center(),
+        meet_arrow = Arrow(grid[idx((0, 5))].get_center(), grid[idx(tie_cell)].get_center(),
                            buff=0.06, color=ORANGE_LIGHT, stroke_width=3)
         meet_tag = Text("B 的波纹到达 → 已被 A 锁定，拒绝", font=FONT, font_size=17, color=RED_LIGHT)
         meet_tag.next_to(grid[idx(tie_cell)], RIGHT, buff=0.32)
         self.play(Create(meet_arrow), run_time=0.3)
         self.play(grid[idx(tie_cell)].animate.set_stroke(RED_LIGHT, width=5), FadeIn(meet_tag), run_time=0.32)
         self.play(grid[idx(tie_cell)].animate.set_stroke(PURPLE_LIGHT, width=3), run_time=0.25)
-        self.play(FadeIn(self.note("已访问规则让两股波纹在交界处自动停住，不重复处理")), run_time=0.4)
+        meet_note = self.note("已访问规则让两股波纹在交界处自动停住，不重复处理")
+        self.play(FadeIn(meet_note), run_time=0.4)
         self.wait(0.35)
-        self.play(FadeOut(meet_arrow), FadeOut(meet_tag), run_time=0.2)
+        self.play(FadeOut(meet_arrow), FadeOut(meet_tag), FadeOut(meet_note), run_time=0.2)
 
         # 镜头 4：与“每个源分别 BFS”并排，重复工作变灰
-        overlap_cells = [c for r in range(rows) for c in range(cols)
+        overlap_cells = [(r, c) for r in range(rows) for c in range(cols)
                          if sum(1 for (sr, sc) in sources if abs(r - sr) + abs(c - sc) <= 3) >= 2]
         separate = VGroup(
             self.card("源 A 独立 BFS：13 格", width=3.0, fill=PURPLE, stroke=PURPLE_LIGHT, size=19, font=FONT),
@@ -715,33 +709,34 @@ class BfsMultiSourceVisualization(BfsScene):
         ).arrange(DOWN, buff=0.2).to_edge(RIGHT, buff=0.55).shift(UP * 0.55)
         self.play(LaggedStart(*[FadeIn(card, shift=LEFT * 0.12) for card in separate], lag_ratio=0.16), run_time=0.75)
         self.play(*[grid[idx(c)].animate.set_fill(GRAY).set_stroke(GRAY_LIGHT) for c in overlap_cells], run_time=0.4)
-        self.play(FadeIn(self.note("分别 BFS 会重复访问交界处；多源 BFS 每个格子只处理一次")), run_time=0.42)
+        compare_note = self.note("分别 BFS 会重复访问交界处；多源 BFS 每个格子只处理一次")
+        self.play(FadeIn(compare_note), run_time=0.42)
         self.wait(0.35)
-        self.play(FadeOut(separate), run_time=0.25)
+        self.play(FadeOut(separate), FadeOut(compare_note), run_time=0.25)
 
         # 镜头 5：最远感染时间 / 最近源距离表
         table_rows = VGroup(
-            self.card("格 (0, 0) → 最近源 A · 距离 1", width=4.6, fill=SLATE, stroke=BLUE_LIGHT, size=18, font=MONO_FONT),
-            self.card("格 (0, 6) → 最近源 B · 距离 3", width=4.6, fill=SLATE, stroke=ORANGE_LIGHT, size=18, font=MONO_FONT),
-            self.card("格 (4, 0) → 最近源 C · 距离 2", width=4.6, fill=SLATE, stroke=GREEN_LIGHT, size=18, font=MONO_FONT),
-            self.card("格 (4, 6) → 最近源 B · 距离 3", width=4.6, fill=SLATE, stroke=ORANGE_LIGHT, size=18, font=MONO_FONT),
-        ).arrange(DOWN, buff=0.18)
-        table_title = Text("最近源距离表", font=FONT, font_size=24, color=WHITE).next_to(table_rows, UP, buff=0.25)
-        max_card = self.card("最远感染时间 = 3", width=3.4, fill=GREEN, stroke=GREEN_LIGHT, size=20, font=MONO_FONT)
-        max_card.next_to(table_rows, DOWN, buff=0.3)
-        table = VGroup(table_title, table_rows, max_card).to_edge(RIGHT, buff=0.6).shift(DOWN * 0.3)
+            self.card("格 (0, 0) → 最近源 A · 距离 1", width=4.6, height=0.5, fill=SLATE, stroke=BLUE_LIGHT, size=17, font=FONT),
+            self.card("格 (0, 6) → 最近源 B · 距离 3", width=4.6, height=0.5, fill=SLATE, stroke=ORANGE_LIGHT, size=17, font=FONT),
+            self.card("格 (4, 0) → 最近源 C · 距离 2", width=4.6, height=0.5, fill=SLATE, stroke=GREEN_LIGHT, size=17, font=FONT),
+            self.card("格 (4, 6) → 最近源 B · 距离 3", width=4.6, height=0.5, fill=SLATE, stroke=ORANGE_LIGHT, size=17, font=FONT),
+        ).arrange(DOWN, buff=0.12)
+        table_title = Text("最近源距离表", font=FONT, font_size=22, color=WHITE).next_to(table_rows, UP, buff=0.2)
+        max_card = self.card("最远感染时间 = 3", width=3.2, height=0.5, fill=GREEN, stroke=GREEN_LIGHT, size=18, font=MONO_FONT)
+        max_card.next_to(table_rows, DOWN, buff=0.22)
+        table = VGroup(table_title, table_rows, max_card).to_edge(RIGHT, buff=0.6).shift(DOWN * 0.4)
         self.play(FadeIn(table), run_time=0.55)
         self.wait(0.35)
-        self.play(FadeOut(table), run_time=0.25)
+        self.play(FadeOut(table), FadeOut(grid), FadeOut(src_tags), run_time=0.25)
 
         # 代码面板：多源初始化
         panel = self.code_panel(
             ["queue<pair<int,int>> q;",
              "memset(dist, -1, sizeof(dist));",
-             "for (auto &s : sources) {      // 初始化：全部源点",
-             "  dist[s] = 0;  q.push(s);     //   一起进第 0 层",
+             "for (auto &s : sources) {  // 初始化：全部源点",
+             "  dist[s] = 0;  q.push(s);  // 同进第 0 层",
              "}",
-             "while (!q.empty()) {           // 主循环与单源完全相同",
+             "while (!q.empty()) {  // 主循环与单源相同",
              "  auto [x, y] = q.front(); q.pop();",
              "  for (int k = 0; k < 4; k++) { ... }",
              "}"],
@@ -788,7 +783,7 @@ class BfsKnightVisualization(BfsScene):
         self.wait(0.35)
 
         # 镜头 3：越界目标灰化，合法位置入队
-        self.play(FadeOut(arrows), FadeOut(delta_texts), FadeOut(offset_card), run_time=0.25)
+        self.play(FadeOut(arrows), FadeOut(VGroup(*delta_texts.values())), FadeOut(offset_card), run_time=0.25)
         edge_pos = (0, 3)
         self.play(k_tag.animate.move_to(board[idx(edge_pos)]),
                   board[idx(knight)].animate.set_fill("#111827").set_stroke(SLATE_LIGHT, width=1.8),
@@ -814,15 +809,15 @@ class BfsKnightVisualization(BfsScene):
                 self.play(Create(arrow), FadeIn(ghost), FadeIn(ghost_x), run_time=0.16)
         oob_label = Text("越界位置 → 灰化，不生成邻居", font=FONT, font_size=19, color=GRAY_LIGHT).to_edge(RIGHT, buff=0.6).shift(DOWN * 0.2)
         self.play(FadeIn(oob_label), run_time=0.3)
-        self.play(FadeIn(self.note("先检查 0 ≤ x < 7、0 ≤ y < 7；合法位置才入队")), run_time=0.4)
+        bound_note = self.note("先检查 0 ≤ x < 7、0 ≤ y < 7；合法位置才入队")
+        self.play(FadeIn(bound_note), run_time=0.4)
         self.wait(0.35)
-        self.play(FadeOut(valid_arrows), FadeOut(oob_ghosts), FadeOut(oob_label), run_time=0.25)
+        self.play(FadeOut(valid_arrows), FadeOut(oob_ghosts), FadeOut(oob_label), FadeOut(bound_note), run_time=0.25)
 
         # 镜头 4：距离层继续扩散，终点首次到达
         self.play(k_tag.animate.move_to(board[idx(knight)]),
                   board[idx(edge_pos)].animate.set_fill("#111827").set_stroke(SLATE_LIGHT, width=1.8),
                   board[idx(knight)].animate.set_fill(PURPLE).set_stroke(PURPLE_LIGHT, width=3), run_time=0.4)
-        self.play(FadeOut(self.note("先检查 0 ≤ x < 7、0 ≤ y < 7；合法位置才入队")), run_time=0.2)
         dist = {knight: 0}
         dq = deque([knight])
         layers = []
@@ -853,24 +848,27 @@ class BfsKnightVisualization(BfsScene):
         four.next_to(dist_card, DOWN, buff=0.4)
         eight.move_to(four)
         self.play(FadeIn(four), run_time=0.32)
-        self.play(Transform(four, eight), FadeIn(self.note("队列、访问标记、距离更新全部原样复用，只换了 dx、dy")), run_time=0.45)
+        reuse_note = self.note("队列、访问标记、距离更新全部原样复用，只换了 dx、dy")
+        self.play(Transform(four, eight), FadeIn(reuse_note), run_time=0.45)
         self.wait(0.35)
-        self.play(FadeOut(four), FadeOut(dist_card), FadeOut(k_tag), FadeOut(t_label), run_time=0.3)
+        self.play(FadeOut(four), FadeOut(dist_card), FadeOut(k_tag), FadeOut(t_label),
+                  FadeOut(reuse_note), FadeOut(board), run_time=0.3)
 
         panel = self.code_panel(
-            ["int dx[8] = {-2,-2,-1,-1, 1, 1, 2, 2};",
-             "int dy[8] = {-1, 1,-2, 2,-2, 2,-1, 1};",
+            ["int dx[8]={-2,-2,-1,-1,1,1,2,2};",
+             "int dy[8]={-1,1,-2,2,-2,2,-1,1};",
              "// 主循环：与四方向完全相同的框架",
-             "queue<pair<int,int>> q;  vis[sx][sy] = 1;  q.push({sx, sy});",
+             "queue<pair<int,int>> q;  q.push({sx, sy});",
+             "vis[sx][sy] = 1;",
              "while (!q.empty()) {",
              "  auto [x, y] = q.front(); q.pop();",
              "  for (int k = 0; k < 8; k++) {",
-             "    int nx = x + dx[k], ny = y + dy[k];",
-             "    if (nx < 0 || nx >= 7 || ny < 0 || ny >= 7) continue;",
-             "    if (!vis[nx][ny]) { vis[nx][ny] = 1; q.push({nx, ny}); }",
+             "    int nx = x+dx[k], ny = y+dy[k];",
+             "    if (nx<0||nx>=7||ny<0||ny>=7) continue;",
+             "    if (!vis[nx][ny]) { vis[nx][ny]=1; q.push({nx,ny}); }",
              "  }",
              "}"],
-            title="骑士 BFS：八方向数组，框架不变", highlight=2,
+            title="骑士 BFS：八方向数组，框架不变", highlight=2, font_size=16, buff=0.09, width=6.4,
         )
         panel.to_edge(DOWN, buff=0.7)
         self.play(FadeIn(panel, shift=UP * 0.1), run_time=0.6)
@@ -882,8 +880,8 @@ class BfsStateVisualization(BfsScene):
         self.intro("广度优先搜索：状态 BFS", "节点可以是数字、字符串或局面，操作负责生成邻居")
 
         # 镜头 1：初始数字卡片出现，目标状态在远端
-        root = self.card("1", width=1.5, fill=PURPLE, stroke=PURPLE_LIGHT, size=28).shift(LEFT * 2.7 + UP * 1.15)
-        target_card = self.card("9", width=1.5, fill=GREEN, stroke=GREEN_LIGHT, size=28).shift(RIGHT * 2.7 + UP * 1.15)
+        root = self.card("1", width=1.5, fill=PURPLE, stroke=PURPLE_LIGHT, size=28).shift(LEFT * 3.2 + UP * 1.2)
+        target_card = self.card("9", width=1.5, fill=GREEN, stroke=GREEN_LIGHT, size=28).shift(RIGHT * 2.9 + UP * 1.2)
         target_name = Text("目标状态", font=FONT, font_size=19, color=GREEN_LIGHT).next_to(target_card, DOWN, buff=0.12)
         self.play(FadeIn(root), run_time=0.32)
         self.play(FadeIn(target_card), FadeIn(target_name), run_time=0.35)
@@ -898,53 +896,61 @@ class BfsStateVisualization(BfsScene):
         self.play(LaggedStart(*[FadeIn(b, shift=UP * 0.12) for b in buttons], lag_ratio=0.14), run_time=0.6)
         self.wait(0.3)
 
-        child2a = self.card("2", width=1.1, fill=GREEN, stroke=GREEN_LIGHT, size=22).next_to(buttons[0], DOWN, buff=0.45)
-        child2b = self.card("2", width=1.1, fill=GREEN, stroke=GREEN_LIGHT, size=22).next_to(buttons[2], DOWN, buff=0.45)
-        child0 = self.card("0", width=1.1, fill=GREEN, stroke=GREEN_LIGHT, size=22).next_to(buttons[1], DOWN, buff=0.45)
+        # 第 1 层卡片：+1 生成 2；×2 也得到 2 → 被 visited 拦截；-1 生成 0
+        child2a = self.card("2", width=0.95, height=0.58, fill=GREEN, stroke=GREEN_LIGHT, size=19).move_to([-1.72, -0.65, 0])
+        child0 = self.card("0", width=0.95, height=0.58, fill=GREEN, stroke=GREEN_LIGHT, size=19).move_to([-0.68, -0.65, 0])
+        arrow_plus = Arrow(buttons[0].get_bottom(), child2a.get_top(), buff=0.08, color=GREEN_LIGHT)
+        arrow_minus = Arrow(buttons[1].get_bottom(), child0.get_top(), buff=0.08, color=GREEN_LIGHT)
         self.play(Indicate(buttons[0], color=YELLOW_LIGHT), run_time=0.32)
-        self.play(FadeIn(child2a, shift=DOWN * 0.12), run_time=0.32)
+        self.play(FadeIn(child2a, shift=DOWN * 0.12), Create(arrow_plus), run_time=0.36)
         self.play(Indicate(buttons[2], color=YELLOW_LIGHT), run_time=0.32)
-        self.play(FadeIn(child2b, shift=DOWN * 0.12), child2a[0].animate.set_stroke(RED_LIGHT, width=4), run_time=0.4)
-        intercept = Text("2 已入队 → visited 集合拦截", font=FONT, font_size=19, color=RED_LIGHT)
-        intercept.next_to(child2b, DOWN, buff=0.25)
+        self.play(child2a[0].animate.set_stroke(RED_LIGHT, width=4), run_time=0.35)
+        intercept = Text("×2 也得到 2 → visited 拦截", font=FONT, font_size=18, color=RED_LIGHT)
+        intercept.next_to(child2a, DOWN, buff=0.22)
         self.play(FadeIn(intercept), run_time=0.32)
-        self.play(FadeOut(child2b), FadeOut(intercept), run_time=0.25)
-        self.play(Indicate(buttons[1], color=YELLOW_LIGHT), FadeIn(child0, shift=DOWN * 0.12), run_time=0.4)
+        self.play(FadeOut(intercept), child2a[0].animate.set_stroke(GREEN_LIGHT, width=2.3), run_time=0.25)
+        self.play(Indicate(buttons[1], color=YELLOW_LIGHT), FadeIn(child0, shift=DOWN * 0.12), Create(arrow_minus), run_time=0.42)
         self.wait(0.35)
 
         # 镜头 3：状态按层进入队列，重复状态被集合拦截（逐层入队）
-        level_rows = []
+        level_rows = VGroup(child2a, child0)
         queue_panel = None
         layer_seqs = [
-            (["2", "0"], [BLUE, BLUE], [BLUE_LIGHT, BLUE_LIGHT]),
-            (["3", "4"], [BLUE, BLUE], [BLUE_LIGHT, BLUE_LIGHT]),
-            (["6", "5", "8"], ["#0e7490", "#0e7490", "#0e7490"], [BLUE_LIGHT, BLUE_LIGHT, BLUE_LIGHT]),
-            (["7", "12", "10", "9", "16"], [GREEN, GREEN, GREEN, GREEN, GREEN], [GREEN_LIGHT, GREEN_LIGHT, GREEN_LIGHT, GREEN_LIGHT, GREEN_LIGHT]),
+            (["3", "4", "-1"], [BLUE, BLUE, "#57534e"], [BLUE_LIGHT, BLUE_LIGHT, MUTED], -1.5, 2),
+            (["6", "5", "8", "-2"], ["#0e7490", "#0e7490", "#0e7490", "#57534e"],
+             [BLUE_LIGHT, BLUE_LIGHT, BLUE_LIGHT, MUTED], -2.35, 3),
+            (["7", "12", "10", "9", "16", "-3"], [GREEN, GREEN, GREEN, GREEN, GREEN, "#57534e"],
+             [GREEN_LIGHT, GREEN_LIGHT, GREEN_LIGHT, GREEN_LIGHT, GREEN_LIGHT, MUTED], -3.2, 4),
         ]
-        parent_map = [(0, [2, 0]), (1, [3, 4]), (2, [6, 5, 8]), (3, [7, 12, 10, 9, 16])]
-        for level_index, (values, fills, strokes) in enumerate(layer_seqs):
-            y_pos = 0.35 - level_index * 0.85
+        q1 = self.queue_visual(["2", "0"], center=RIGHT * 4.9 + DOWN * 0.5, fills=[BLUE, BLUE],
+                               strokes=[BLUE_LIGHT, BLUE_LIGHT], width=0.75, height=0.55, size=16)
+        q1_tag = Text("第 1 层", font=FONT, font_size=17, color=YELLOW_LIGHT).next_to(q1, UP, buff=0.1)
+        self.play(FadeIn(q1, shift=LEFT * 0.12), FadeIn(q1_tag), run_time=0.35)
+        for values, fills, strokes, y_level, level_no in layer_seqs:
             cards = VGroup(*[
-                self.card(v, width=0.95, height=0.58, fill=fills[i], stroke=strokes[i], size=19)
+                self.card(v, width=0.9, height=0.58, fill=fills[i], stroke=strokes[i], size=19)
                 for i, v in enumerate(values)
-            ]).arrange(RIGHT, buff=0.14).shift(LEFT * 1.15 + DOWN * (0.65 + level_index * 0.85))
-            level_rows.append(cards)
+            ]).arrange(RIGHT, buff=0.14).shift(LEFT * 1.55 + DOWN * (0.65 + (level_no - 1) * 0.85))
+            level_rows.add(cards)
             self.play(LaggedStart(*[FadeIn(c, shift=UP * 0.1) for c in cards], lag_ratio=0.12), run_time=0.45)
-            queue_values = values
-            queue_panel = self.queue_visual(queue_values, center=RIGHT * 3.3 + DOWN * (1.7 - level_index * 0.5),
-                                            fills=fills, strokes=strokes, width=0.85, height=0.55, size=17)
-            self.play(FadeIn(queue_panel, shift=LEFT * 0.12), run_time=0.35)
-            if level_index < 3:
-                self.play(FadeOut(queue_panel), run_time=0.2)
+            self.play(FadeOut(q1), FadeOut(q1_tag), run_time=0.2)
+            queue_panel = self.queue_visual(values, center=RIGHT * 4.9 + DOWN * y_level,
+                                            fills=fills, strokes=strokes, width=0.75, height=0.55, size=16)
+            q_tag = Text(f"第 {level_no} 层", font=FONT, font_size=17, color=YELLOW_LIGHT).next_to(queue_panel, UP, buff=0.1)
+            self.play(FadeIn(queue_panel, shift=LEFT * 0.12), FadeIn(q_tag), run_time=0.35)
+            q1, q1_tag = queue_panel, q_tag
         self.wait(0.35)
 
         # 镜头 4：目标第一次出现，步数由当前层确定
-        target_hit = self.card("9 第一次出现 → 步数 = 4", width=4.0, fill=GREEN, stroke=YELLOW_LIGHT, size=20, font=FONT)
-        target_hit.next_to(target_card, DOWN, buff=0.7)
-        self.play(FadeIn(target_hit), run_time=0.38)
+        nine_card = level_rows[4][3]
+        self.play(nine_card[0].animate.set_stroke(YELLOW_LIGHT, width=4), run_time=0.3)
+        target_hit = self.card("9 第一次出现 → 步数 = 4（第 4 层）", width=4.2, fill=GREEN, stroke=YELLOW_LIGHT, size=18, font=FONT)
+        target_hit.move_to([2.9, 0.35, 0])
+        self.play(FadeIn(target_hit, shift=UP * 0.1), run_time=0.38)
         self.wait(0.35)
-        self.play(FadeOut(level_rows), FadeOut(queue_panel), FadeOut(root), FadeOut(target_card),
-                  FadeOut(target_name), FadeOut(buttons), FadeOut(target_hit), FadeOut(child2a), FadeOut(child0), run_time=0.35)
+        self.play(FadeOut(level_rows), FadeOut(q1), FadeOut(q1_tag), FadeOut(root), FadeOut(target_card),
+                  FadeOut(target_name), FadeOut(buttons), FadeOut(target_hit),
+                  FadeOut(arrow_plus), FadeOut(arrow_minus), run_time=0.35)
 
         # 镜头 5：状态范围过大的警告
         chain_cards = VGroup(*[
@@ -965,12 +971,12 @@ class BfsStateVisualization(BfsScene):
              "q.push(s);  vis.insert(s);",
              "while (!q.empty()) {",
              "  int u = q.front(); q.pop();",
-             "  for (int nx : {u + 1, u - 1, u * 2}) {",
-             "    if (vis.count(nx)) continue;  // 入队前过滤",
-             "    vis.insert(nx); q.push(nx);   // 入队即标记",
+             "  for (int nx : {u+1, u-1, u*2}) {",
+             "    if (vis.count(nx)) continue; // 已访问",
+             "    vis.insert(nx); q.push(nx);  // 入队即标记",
              "  }",
              "}"],
-            title="状态 BFS：完整状态 + 合法操作 + visited 去重", highlight=5,
+            title="状态 BFS：完整状态 + 合法操作 + visited 去重", highlight=5, width=6.4,
         )
         panel.to_edge(DOWN, buff=0.7)
         self.play(FadeIn(panel, shift=UP * 0.1), run_time=0.6)
@@ -1036,15 +1042,22 @@ class BfsVsDfsVisualization(BfsScene):
         for g in (dfs_grid, bfs_grid):
             g[idx(source)].set_fill(PURPLE).set_stroke(PURPLE_LIGHT, width=3)
             g[idx(target)].set_fill(GREEN).set_stroke(GREEN_LIGHT, width=3)
-        self.play(FadeIn(Text("S", font=MONO_FONT, font_size=17, color=PURPLE_LIGHT).move_to(dfs_grid[idx(source)])),
-                  FadeIn(Text("T", font=MONO_FONT, font_size=17, color=GREEN_LIGHT).move_to(dfs_grid[idx(target)])),
-                  FadeIn(Text("S", font=MONO_FONT, font_size=17, color=PURPLE_LIGHT).move_to(bfs_grid[idx(source)])),
-                  FadeIn(Text("T", font=MONO_FONT, font_size=17, color=GREEN_LIGHT).move_to(bfs_grid[idx(target)])), run_time=0.3)
+        st_labels = VGroup(
+            Text("S", font=MONO_FONT, font_size=17, color=PURPLE_LIGHT).move_to(dfs_grid[idx(source)]),
+            Text("T", font=MONO_FONT, font_size=17, color=GREEN_LIGHT).move_to(dfs_grid[idx(target)]),
+            Text("S", font=MONO_FONT, font_size=17, color=PURPLE_LIGHT).move_to(bfs_grid[idx(source)]),
+            Text("T", font=MONO_FONT, font_size=17, color=GREEN_LIGHT).move_to(bfs_grid[idx(target)]),
+        )
+        self.play(FadeIn(st_labels), run_time=0.3)
         self.wait(0.35)
 
         # 镜头 2：DFS 沿一条分支走到底，较早找到一条长路径
+        dfs_half = len(dfs_path) // 2
         self.play(LaggedStart(*[dfs_grid[idx(c)].animate.set_fill(PURPLE).set_stroke(PURPLE_LIGHT, width=2.5)
-                                for c in dfs_path[1:]], lag_ratio=0.07), run_time=0.85)
+                                for c in dfs_path[1:dfs_half]], lag_ratio=0.08), run_time=0.5)
+        self.wait(0.2)
+        self.play(LaggedStart(*[dfs_grid[idx(c)].animate.set_fill(PURPLE).set_stroke(PURPLE_LIGHT, width=2.5)
+                                for c in dfs_path[dfs_half:]], lag_ratio=0.08), run_time=0.5)
         dfs_result = self.card("找到路径：10 步（未证明最短）", width=4.6, fill=PURPLE, stroke=PURPLE_LIGHT, size=18, font=FONT)
         dfs_result.next_to(dfs_grid, DOWN, buff=0.25)
         self.play(FadeIn(dfs_result), run_time=0.32)
@@ -1052,20 +1065,26 @@ class BfsVsDfsVisualization(BfsScene):
 
         # 镜头 3：BFS 按层到达终点并锁定最少步数
         layer_colors = [BLUE, "#1d4ed8", "#0369a1", "#0e7490", "#0f766e", "#047857", "#166534", GREEN]
-        anims = []
-        for layer_index, layer in enumerate(bfs_layers[1:], start=1):
-            color = layer_colors[min(layer_index - 1, len(layer_colors) - 1)]
-            for c in layer:
-                anims.append(bfs_grid[idx(c)].animate.set_fill(color).set_stroke(BLUE_LIGHT))
-        self.play(LaggedStart(*anims, lag_ratio=0.06), run_time=1.0)
+        layer_groups = [bfs_layers[1:3], bfs_layers[3:5], bfs_layers[5:7], bfs_layers[7:]]
+        for group_index, group in enumerate(layer_groups):
+            anims = []
+            for layer_index, layer in enumerate(group, start=1 + group_index * 2):
+                color = layer_colors[min(layer_index - 1, len(layer_colors) - 1)]
+                for c in layer:
+                    anims.append(bfs_grid[idx(c)].animate.set_fill(color).set_stroke(BLUE_LIGHT))
+            self.play(*anims, run_time=0.32)
+            self.wait(0.15)
         bfs_result = self.card("最短：8 步（已锁定）", width=3.9, fill=GREEN, stroke=YELLOW_LIGHT, size=19, font=FONT)
         bfs_result.next_to(bfs_grid, DOWN, buff=0.25)
         self.play(FadeIn(bfs_result), run_time=0.32)
+        mid_caption = Text("DFS 先触达但路径更长；BFS 后到但锁定最短", font=FONT, font_size=20, color=MUTED)
+        mid_caption.to_edge(DOWN, buff=0.85)
+        self.play(FadeIn(mid_caption), run_time=0.35)
         self.wait(0.4)
 
         # 镜头 4：选择标准卡
         self.play(FadeOut(dfs_grid), FadeOut(bfs_grid), FadeOut(dfs_tag), FadeOut(bfs_tag),
-                  FadeOut(dfs_result), FadeOut(bfs_result), run_time=0.35)
+                  FadeOut(dfs_result), FadeOut(bfs_result), FadeOut(st_labels), run_time=0.35)
         to_dfs = VGroup(
             self.card("枚举全部方案", width=3.4, fill=SLATE, stroke=PURPLE_LIGHT, size=20, font=FONT),
             self.card("回溯 / 可行性判断", width=3.4, fill=SLATE, stroke=PURPLE_LIGHT, size=20, font=FONT),
@@ -1090,7 +1109,7 @@ class BfsVsDfsVisualization(BfsScene):
         space_title = Text("空间占用对比", font=FONT, font_size=24, color=WHITE).next_to(space, UP, buff=0.3)
         self.play(FadeIn(space_title), LaggedStart(*[FadeIn(c, shift=UP * 0.1) for c in space], lag_ratio=0.18), run_time=0.6)
         self.wait(0.4)
-        self.play(FadeOut(space_title), FadeOut(space), run_time=0.25)
+        self.play(FadeOut(space_title), FadeOut(space), FadeOut(mid_caption), run_time=0.25)
 
         # 代码面板：两种框架
         panel = self.code_panel(
@@ -1107,8 +1126,8 @@ class BfsVsDfsVisualization(BfsScene):
              "  for (int v : adj[u])",
              "    if (!vis[v]) { vis[v] = 1; q.push(v); }",
              "}"],
-            title="两种遍历框架对比", highlight=8,
+            title="两种遍历框架对比", highlight=8, font_size=16, buff=0.09, width=6.4,
         )
         panel.to_edge(DOWN, buff=0.7)
         self.play(FadeIn(panel, shift=UP * 0.1), run_time=0.6)
-        self.wait(0.7)
+        self.wait(1.0)

@@ -138,14 +138,13 @@ class BigIntegerCompositeVisualization(Scene):
                 run_time=0.42,
             )
             self.play(self.update_value(ans_card, stage["value"]), run_time=0.35)
-            animations = []
             for cell_index, digit, reveal in stage["updates"]:
                 cell = growing_row.cells[cell_index]
+                animations = []
                 if reveal:
                     animations.append(reset_cell(cell))
-                    animations.append(cell[1].animate.set_opacity(1))
                 animations.append(self.update_cell(cell, digit))
-            self.play(*animations, run_time=0.4)
+                self.play(*animations, run_time=0.3)
             self.play(step[0].animate.set_fill(RESULT_FILL, opacity=1).set_stroke(RESULT_STROKE, width=3.0), run_time=0.24)
             current = stage["value"]
 

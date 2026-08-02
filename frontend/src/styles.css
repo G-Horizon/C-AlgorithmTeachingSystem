@@ -298,7 +298,295 @@ h1 {
 }
 
 .lesson-main {
+  min-width: 0;
   padding: 24px;
+}
+
+/* White theme for the focused interactive lesson. The stage and editor use
+   the same palette so switching themes never leaves a bright card behind. */
+.bubble-head-actions {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+}
+
+.bubble-head-actions > span {
+  margin-right: auto;
+}
+
+.bubble-head-actions > button {
+  flex: 0 0 auto;
+}
+
+.bubble-theme-toggle {
+  border: 1px solid rgba(145, 165, 204, 0.28) !important;
+}
+
+.bubble-focus-lab.bubble-light-theme {
+  background: #f4f7fc;
+  box-shadow: 0 24px 70px rgba(55, 79, 116, 0.16);
+}
+
+.bubble-light-theme .bubble-focus-head {
+  color: #526582;
+}
+
+.bubble-light-theme .bubble-focus-head button,
+.bubble-light-theme .bubble-quiet-actions button {
+  color: #5e7190;
+}
+
+.bubble-light-theme .bubble-focus-head button:hover,
+.bubble-light-theme .bubble-quiet-actions button:hover {
+  background: rgba(98, 132, 184, 0.12);
+  color: #1c355e;
+}
+
+.bubble-light-theme .bubble-focus-prompt p {
+  color: #15956f;
+}
+
+.bubble-light-theme .bubble-focus-prompt h3 {
+  color: #17233f;
+}
+
+.bubble-light-theme .bubble-focus-prompt > span {
+  color: #637492;
+}
+
+.bubble-light-theme .bubble-lesson-steps li {
+  color: #6c7d98;
+}
+
+.bubble-light-theme .bubble-lesson-steps li.active {
+  background: rgba(53, 184, 147, 0.12);
+  color: #215344;
+}
+
+.bubble-light-theme .bubble-lesson-steps li.done {
+  color: #28775f;
+}
+
+.bubble-light-theme .bubble-lesson-step-number {
+  border-color: rgba(111, 137, 178, 0.38);
+  color: #7183a0;
+}
+
+.bubble-light-theme .bubble-lesson-steps li.active .bubble-lesson-step-number,
+.bubble-light-theme .bubble-lesson-steps li.done .bubble-lesson-step-number {
+  border-color: #35b893;
+  background: #35b893;
+  color: #ffffff;
+}
+
+.bubble-light-theme .bubble-lesson-steps small {
+  color: #8291a8;
+}
+
+.bubble-light-theme .bubble-lesson-steps li.active small,
+.bubble-light-theme .bubble-lesson-steps li.done small {
+  color: #4d9279;
+}
+
+.bubble-light-theme .bubble-round-progress {
+  background: #dbe5f2;
+}
+
+.bubble-light-theme .bubble-focus-stage {
+  background: #f4f7fc;
+}
+
+.bubble-light-theme .bubble-sync-bar {
+  border-color: #d7e1ee;
+}
+
+.bubble-light-theme .bubble-sync-bar article + article {
+  border-color: #d7e1ee;
+}
+
+.bubble-light-theme .bubble-sync-label,
+.bubble-light-theme .bubble-more > summary {
+  color: #637694;
+}
+
+.bubble-light-theme .bubble-sync-bar strong {
+  color: #1d2b45;
+}
+
+.bubble-light-theme .bubble-sync-bar small {
+  color: #6a7c98;
+}
+
+.bubble-light-theme .bubble-sync-code-line {
+  background: #e7eef8;
+}
+
+.bubble-light-theme .bubble-sync-code-line b {
+  color: #a76a00;
+}
+
+.bubble-light-theme .bubble-decision-rail {
+  color: #536783;
+}
+
+.bubble-light-theme .bubble-decision-rail.success {
+  background: rgba(53, 184, 147, 0.1);
+  color: #28775f;
+}
+
+.bubble-light-theme .bubble-decision-rail.retry {
+  background: rgba(239, 166, 50, 0.12);
+  color: #98631a;
+}
+
+.bubble-light-theme .bubble-tap-hint,
+.bubble-light-theme .bubble-drag-hint {
+  color: #1d355a;
+}
+
+.bubble-light-theme .bubble-drag-subhint,
+.bubble-light-theme .bubble-choice-divider {
+  color: #7183a0;
+}
+
+.bubble-light-theme .bubble-quiet-actions {
+  border-color: #d7e1ee;
+  color: #7183a0;
+}
+
+.bubble-light-theme .bubble-more {
+  border-color: #d7e1ee;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.bubble-light-theme .bubble-more > summary {
+  color: #637694;
+}
+
+.bubble-light-theme .bubble-code-panel {
+  border-color: #d7e1ee;
+  background: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.bubble-light-theme .bubble-code-panel .bubble-inspector-label {
+  color: #637694;
+}
+
+.bubble-light-theme .bubble-code-panel pre,
+.bubble-light-theme .bubble-code-panel code {
+  color: #17233f;
+}
+
+.bubble-light-theme .bubble-code-panel code.active {
+  border-left-color: #d28a00;
+  background: #fff4bf;
+  color: #17233f;
+}
+
+.bubble-light-theme .bubble-code-panel code > span:first-child {
+  color: #8390a8;
+}
+
+.bubble-light-theme .bubble-monaco-editor {
+  border-color: #cbd8e9;
+  background: #f8faff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.bubble-light-theme .bubble-monaco-editor .monaco-editor,
+.bubble-light-theme .bubble-monaco-editor .monaco-editor .overflow-guard,
+.bubble-light-theme .bubble-monaco-editor .monaco-editor-background,
+.bubble-light-theme .bubble-monaco-editor .monaco-editor .margin {
+  background: #f8faff;
+}
+
+.bubble-light-theme .bubble-monaco-editor .bubble-monaco-active-line {
+  background: #fff4bf;
+}
+
+.bubble-light-theme .bubble-monaco-editor .bubble-monaco-active-line-number {
+  color: #996000 !important;
+}
+
+.bubble-light-theme .bubble-monaco-editor .bubble-monaco-active-gutter {
+  background: #d28a00;
+}
+
+.bubble-light-theme .bubble-sync-line-editor {
+  border-color: #cbd8e9;
+  background: #f8faff;
+}
+
+.bubble-light-theme .bubble-sync-line-editor .monaco-editor,
+.bubble-light-theme .bubble-sync-line-editor .monaco-editor .overflow-guard,
+.bubble-light-theme .bubble-sync-line-editor .monaco-editor-background,
+.bubble-light-theme .bubble-sync-line-editor .monaco-editor .margin {
+  background: #f8faff;
+}
+
+.bubble-light-theme .bubble-speed-control {
+  border-color: #cbd8e9;
+  color: #7183a0;
+}
+
+.bubble-light-theme .bubble-speed-control button {
+  color: #637694;
+}
+
+.bubble-light-theme .bubble-speed-control button.active {
+  background: #dce8fa;
+  color: #244a83;
+}
+
+.bubble-light-theme .bubble-custom-input > span {
+  color: #637694;
+}
+
+.bubble-light-theme .bubble-custom-input input {
+  border-color: #cbd8e9;
+  background: #ffffff;
+  color: #1d2b45;
+}
+
+.bubble-light-theme .bubble-custom-input button {
+  border-color: #c2d2e8;
+  background: #e8f0fb;
+  color: #234572;
+}
+
+.bubble-light-theme .bubble-custom-input button:hover,
+.bubble-light-theme .bubble-speed-control button:hover {
+  border-color: #91afd4;
+  background: #dce8fa;
+}
+
+.bubble-light-theme .bubble-input-error {
+  color: #c04b67;
+}
+
+.bubble-light-theme .bubble-primary-action {
+  background: #1f4f91;
+  color: #ffffff;
+}
+
+.bubble-light-theme .bubble-primary-action:hover {
+  background: #2d63ad;
+}
+
+.bubble-light-theme .bubble-keep-action {
+  border-color: #b8c9e0;
+  color: #36547e;
+}
+
+.bubble-light-theme .bubble-keep-action:hover:not(:disabled) {
+  border-color: #7f9dcc;
+  background: #e8f0fb;
+}
+
+.bubble-light-theme .pixi-stage-loading {
+  color: #7183a0;
 }
 
 .lesson-heading {
@@ -430,6 +718,7 @@ h1 {
 
 .notes-grid article,
 .progress-box {
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--paper);
@@ -1764,6 +2053,594 @@ h1 {
   color: var(--muted);
 }
 
+.lesson-media-switch {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 4px;
+  border: 1px solid #d5deef;
+  border-radius: 10px;
+  background: #f4f7fc;
+}
+
+.lesson-media-switch button {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #526075;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.lesson-media-switch button.active {
+  background: #18202f;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(24, 32, 47, 0.16);
+}
+
+.lesson-media-switch button span {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #38d996;
+  color: #09271c;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.interactive-bubble-lab {
+  overflow: hidden;
+  margin-bottom: 18px;
+  border: 1px solid #263653;
+  border-radius: 16px;
+  outline: none;
+  background: #0b1329;
+  color: #f7f9ff;
+  box-shadow: 0 18px 48px rgba(13, 24, 47, 0.18);
+}
+
+.interactive-lab-loading {
+  display: flex;
+  min-height: 420px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+  border: 1px solid #263653;
+  border-radius: 16px;
+  background: #0b1329;
+  color: #aebdde;
+}
+
+.interactive-lab-loading svg {
+  color: #70edb6;
+}
+
+.interactive-bubble-lab:focus-visible {
+  outline: 3px solid rgba(78, 134, 255, 0.42);
+  outline-offset: 3px;
+}
+
+.bubble-lab-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid rgba(160, 181, 222, 0.16);
+  background:
+    radial-gradient(circle at 10% 0%, rgba(78, 134, 255, 0.17), transparent 35%),
+    #0d172f;
+}
+
+.bubble-lab-kicker {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 7px;
+  color: #70edb6;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.bubble-lab-header h3 {
+  margin-bottom: 7px;
+  font-size: clamp(24px, 3vw, 34px);
+  letter-spacing: -0.025em;
+}
+
+.bubble-lab-header > div > p:last-child {
+  max-width: 680px;
+  margin-bottom: 0;
+  color: #aebdde;
+  line-height: 1.65;
+}
+
+.bubble-lab-live {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid rgba(112, 237, 182, 0.28);
+  border-radius: 999px;
+  background: rgba(56, 217, 150, 0.08);
+  color: #aef4d4;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.bubble-lab-live span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #38d996;
+  box-shadow: 0 0 0 5px rgba(56, 217, 150, 0.12);
+}
+
+.bubble-lab-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.72fr);
+  min-height: 540px;
+}
+
+.bubble-stage-column {
+  min-width: 0;
+  padding: 20px;
+  border-right: 1px solid rgba(160, 181, 222, 0.16);
+}
+
+.pixi-stage-host {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 390px;
+  border: 1px solid rgba(143, 169, 221, 0.22);
+  border-radius: 18px;
+  background:
+    linear-gradient(rgba(96, 126, 186, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(96, 126, 186, 0.05) 1px, transparent 1px),
+    #0b1329;
+  background-size: 28px 28px;
+}
+
+.pixi-bubble-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pixi-stage-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #91a4c9;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.bubble-stage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 14px 2px 11px;
+  color: #aebdde;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bubble-stage-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.bubble-stage-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.legend-blue {
+  background: #4e86ff;
+}
+
+.legend-amber {
+  background: #ffb84d;
+}
+
+.legend-rose {
+  background: #f16d8a;
+}
+
+.legend-green {
+  background: #38d996;
+}
+
+.bubble-lab-progress {
+  overflow: hidden;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(123, 150, 207, 0.16);
+}
+
+.bubble-lab-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #4e86ff;
+  transition: width 180ms ease;
+}
+
+.bubble-controls {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr 42px;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.bubble-controls button,
+.bubble-custom-input button,
+.bubble-speed-control button,
+.bubble-challenge button {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid rgba(148, 172, 218, 0.26);
+  border-radius: 9px;
+  background: #172442;
+  color: #eaf0ff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.bubble-controls button:hover:not(:disabled),
+.bubble-custom-input button:hover,
+.bubble-speed-control button:hover,
+.bubble-challenge button:hover {
+  border-color: rgba(172, 195, 239, 0.58);
+  background: #203254;
+}
+
+.bubble-controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.38;
+}
+
+.bubble-controls .bubble-play-button {
+  border-color: #4e86ff;
+  background: #4e86ff;
+  color: #ffffff;
+}
+
+.bubble-controls .bubble-play-button:hover:not(:disabled) {
+  background: #6798ff;
+}
+
+.bubble-controls .bubble-icon-button {
+  padding: 0;
+}
+
+.bubble-shortcuts {
+  margin: 10px 0 0;
+  color: #7489b4;
+  font-size: 11px;
+  text-align: center;
+}
+
+.bubble-inspector {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  padding: 20px;
+  background: #0f1a34;
+}
+
+.bubble-step-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.bubble-step-card > div:last-child {
+  min-width: 0;
+}
+
+.bubble-step-card span {
+  display: block;
+  margin-bottom: 4px;
+  color: #7f94bd;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.bubble-step-card h4 {
+  overflow: hidden;
+  margin: 0;
+  color: #ffffff;
+  font-size: 19px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bubble-step-icon {
+  display: grid;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid rgba(131, 159, 216, 0.35);
+  border-radius: 11px;
+  background: #17294c;
+  color: #9bb8ff;
+  font-weight: 900;
+}
+
+.bubble-step-icon.compare {
+  border-color: rgba(255, 184, 77, 0.45);
+  background: rgba(255, 184, 77, 0.12);
+  color: #ffca78;
+}
+
+.bubble-step-icon.swap {
+  border-color: rgba(241, 109, 138, 0.45);
+  background: rgba(241, 109, 138, 0.12);
+  color: #ff9fb4;
+}
+
+.bubble-step-icon.complete {
+  border-color: rgba(56, 217, 150, 0.45);
+  background: rgba(56, 217, 150, 0.12);
+  color: #70edb6;
+}
+
+.bubble-explanation {
+  min-width: 0;
+  min-height: 68px;
+  margin: 0;
+  color: #c4d0e9;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.bubble-metrics {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid rgba(143, 169, 221, 0.18);
+  border-radius: 10px;
+}
+
+.bubble-metrics span {
+  display: grid;
+  gap: 4px;
+  padding: 11px 8px;
+  text-align: center;
+}
+
+.bubble-metrics span + span {
+  border-left: 1px solid rgba(143, 169, 221, 0.18);
+}
+
+.bubble-metrics small {
+  color: #7f94bd;
+  font-size: 10px;
+}
+
+.bubble-metrics strong {
+  color: #ffffff;
+  font-size: 18px;
+}
+
+.bubble-challenge,
+.bubble-code-panel {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid rgba(143, 169, 221, 0.18);
+  border-radius: 11px;
+  background: rgba(9, 18, 38, 0.58);
+}
+
+.bubble-inspector-label {
+  display: block;
+  margin-bottom: 9px;
+  color: #7f94bd;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.bubble-challenge > p {
+  margin-bottom: 10px;
+  color: #cbd6ed;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.bubble-challenge p strong {
+  color: #ffca78;
+  font-size: 16px;
+}
+
+.bubble-challenge > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.bubble-challenge button {
+  min-height: 36px;
+  font-size: 12px;
+}
+
+.bubble-challenge .bubble-challenge-waiting {
+  min-height: 38px;
+  margin-bottom: 0;
+  color: #7f94bd;
+}
+
+.bubble-challenge .bubble-feedback {
+  margin: 10px 0 0;
+  padding: 8px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bubble-feedback.correct {
+  background: rgba(56, 217, 150, 0.12);
+  color: #93f1c6;
+}
+
+.bubble-feedback.retry {
+  background: rgba(255, 184, 77, 0.12);
+  color: #ffd08a;
+}
+
+.bubble-code-panel pre {
+  overflow: auto;
+  max-height: 230px;
+  margin: 0;
+  color: #99aaca;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.bubble-code-panel code {
+  display: block;
+  min-width: max-content;
+  padding: 3px 7px;
+  border-left: 2px solid transparent;
+  white-space: pre;
+}
+
+.bubble-code-panel code.active {
+  border-left-color: #ffb84d;
+  background: rgba(255, 184, 77, 0.1);
+  color: #fff2d2;
+}
+
+.bubble-code-panel code span {
+  display: inline-block;
+  width: 20px;
+  color: #52688f;
+  user-select: none;
+}
+
+.bubble-lab-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: end;
+  padding: 16px 20px 18px;
+  border-top: 1px solid rgba(160, 181, 222, 0.16);
+  background: #0d172f;
+}
+
+.bubble-custom-input {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto auto;
+  gap: 8px;
+}
+
+.bubble-custom-input > span {
+  grid-column: 1 / -1;
+  color: #94a6cb;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+
+.bubble-custom-input input {
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid rgba(148, 172, 218, 0.28);
+  border-radius: 9px;
+  outline: none;
+  background: #111f3c;
+  color: #ffffff;
+}
+
+.bubble-custom-input input:focus {
+  border-color: #4e86ff;
+  box-shadow: 0 0 0 3px rgba(78, 134, 255, 0.14);
+}
+
+.bubble-custom-input button {
+  min-height: 42px;
+  padding: 0 12px;
+}
+
+.bubble-speed-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid rgba(148, 172, 218, 0.22);
+  border-radius: 10px;
+  color: #8498c0;
+}
+
+.bubble-speed-control > svg {
+  margin: 0 5px;
+}
+
+.bubble-speed-control button {
+  min-height: 32px;
+  padding: 0 9px;
+  border-color: transparent;
+  background: transparent;
+  color: #91a4c9;
+  font-size: 11px;
+}
+
+.bubble-speed-control button.active {
+  background: #263b64;
+  color: #ffffff;
+}
+
+.bubble-input-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #ff9fb4;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+@media (max-width: 920px) {
+  .bubble-lab-body {
+    grid-template-columns: 1fr;
+  }
+
+  .bubble-stage-column {
+    border-right: 0;
+    border-bottom: 1px solid rgba(160, 181, 222, 0.16);
+  }
+
+  .bubble-inspector {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bubble-step-card,
+  .bubble-explanation,
+  .bubble-metrics {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 1100px) {
   .app-shell,
   .app-shell.sidebar-collapsed {
@@ -1843,7 +2720,7 @@ h1 {
   .chapter-nav,
   .notes-grid,
   .chapter-summary-score {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .chapter-summary-panel,
@@ -1910,4 +2787,890 @@ h1 {
   .lesson-heading h2 {
     font-size: 28px;
   }
+
+  .lesson-media-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  .lesson-media-switch button {
+    justify-content: center;
+  }
+
+  .bubble-lab-header {
+    flex-direction: column;
+    padding: 18px;
+  }
+
+  .bubble-lab-live {
+    align-self: flex-start;
+  }
+
+  .bubble-stage-column,
+  .bubble-inspector {
+    padding: 14px;
+  }
+
+  .pixi-stage-host {
+    height: 330px;
+  }
+
+  .bubble-inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bubble-step-card,
+  .bubble-explanation,
+  .bubble-metrics {
+    grid-column: auto;
+  }
+
+  .bubble-controls {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .bubble-controls .bubble-icon-button {
+    min-height: 42px;
+  }
+
+  .bubble-shortcuts {
+    display: none;
+  }
+
+  .bubble-lab-footer {
+    grid-template-columns: 1fr;
+    padding: 14px;
+  }
+
+  .bubble-speed-control {
+    justify-self: stretch;
+    justify-content: center;
+  }
+
+  .bubble-custom-input {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .bubble-custom-input input {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Focused PixiJS lesson: the stage and one decision are the whole first screen. */
+.lesson-layout--focus {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lesson-layout--focus .lesson-main {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+}
+
+.lesson-layout--focus .practice-panel--focus-hidden {
+  display: none;
+}
+
+.lesson-layout--focus .lesson-heading {
+  display: none;
+}
+
+.lesson-layout--focus .lesson-heading-actions {
+  display: none;
+}
+
+.lesson-layout--focus .lesson-media-switch {
+  margin-bottom: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.lesson-layout--focus .lesson-media-switch button {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.lesson-layout--focus .lesson-media-switch button.active {
+  background: #e8eef8;
+  color: #1d2a3f;
+  box-shadow: none;
+}
+
+.lesson-layout--focus .lesson-media-switch button span {
+  display: none;
+}
+
+.bubble-focus-lab {
+  border: 0;
+  border-radius: 24px;
+  background: #081329;
+  box-shadow: 0 24px 70px rgba(15, 29, 55, 0.2);
+}
+
+.bubble-focus-head {
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 26px;
+  color: #91a5cc;
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+}
+
+.bubble-focus-head button,
+.bubble-quiet-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #91a5cc;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.bubble-focus-head button:hover,
+.bubble-quiet-actions button:hover {
+  background: rgba(151, 177, 227, 0.1);
+  color: #ffffff;
+}
+
+.bubble-focus-prompt {
+  padding: 20px 26px 24px;
+  text-align: center;
+}
+
+.bubble-focus-prompt p {
+  margin: 0 0 9px;
+  color: #61e3af;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.bubble-focus-prompt h3 {
+  margin: 0;
+  color: #ffffff;
+  font-size: clamp(30px, 4.3vw, 52px);
+  font-weight: 780;
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+}
+
+.bubble-focus-prompt > span {
+  display: block;
+  max-width: 660px;
+  margin: 12px auto 0;
+  color: #9eb0d2;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.bubble-lesson-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 720px;
+  margin: 0 auto 18px;
+  padding: 0 26px;
+  gap: 8px;
+  list-style: none;
+}
+
+.bubble-lesson-steps li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  color: #657a9f;
+  transition: color 160ms ease, background 160ms ease;
+}
+
+.bubble-lesson-steps li.active {
+  background: rgba(75, 221, 170, 0.1);
+  color: #e8fff6;
+}
+
+.bubble-lesson-steps li.done {
+  color: #a8f2d5;
+}
+
+.bubble-lesson-step-number {
+  display: grid;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid rgba(144, 167, 210, 0.28);
+  border-radius: 50%;
+  color: #9eb0d2;
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.bubble-lesson-steps li.active .bubble-lesson-step-number,
+.bubble-lesson-steps li.done .bubble-lesson-step-number {
+  border-color: #4bddaa;
+  background: #4bddaa;
+  color: #081329;
+}
+
+.bubble-lesson-steps strong,
+.bubble-lesson-steps small {
+  display: block;
+}
+
+.bubble-lesson-steps strong {
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.bubble-lesson-steps small {
+  margin-top: 2px;
+  color: #7e92b8;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.bubble-lesson-steps li.active small,
+.bubble-lesson-steps li.done small {
+  color: #9edec5;
+}
+
+.bubble-round-progress {
+  overflow: hidden;
+  height: 2px;
+  margin: 0 26px;
+  background: rgba(144, 167, 210, 0.12);
+}
+
+.bubble-round-progress span {
+  display: block;
+  height: 100%;
+  background: #4bddaa;
+  transition: width 280ms ease;
+}
+
+.bubble-focus-stage {
+  width: calc(100% - 52px);
+  height: 320px;
+  margin: 0 26px;
+  border: 0;
+  border-radius: 26px;
+  background: #081329;
+}
+
+.bubble-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.48fr) minmax(310px, 0.92fr);
+  gap: 18px;
+  align-items: start;
+  padding: 0 26px;
+}
+
+.bubble-animation-column {
+  min-width: 0;
+}
+
+.bubble-main-grid .bubble-focus-stage {
+  width: 100%;
+  height: 250px;
+  margin: 0;
+  border-radius: 22px;
+}
+
+.bubble-main-grid .bubble-sync-bar {
+  margin: 0 0 12px;
+}
+
+.bubble-main-grid .bubble-sync-bar article {
+  padding: 10px 12px 11px;
+}
+
+.bubble-main-grid .bubble-sync-label {
+  margin-bottom: 5px;
+}
+
+.bubble-main-grid .bubble-decision-rail {
+  min-height: 72px;
+  padding: 10px 14px;
+}
+
+.bubble-main-grid .bubble-quiet-actions {
+  min-height: 42px;
+  padding: 0 2px;
+}
+
+.bubble-main-grid .bubble-more {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid rgba(137, 160, 205, 0.16);
+  border-radius: 16px;
+  background: rgba(2, 8, 23, 0.32);
+}
+
+.bubble-main-grid .bubble-more > summary {
+  min-height: 46px;
+  padding: 0 16px;
+}
+
+.bubble-main-grid .bubble-more-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 0 14px 16px;
+}
+
+.bubble-focus-lab .bubble-code-panel {
+  border: 1px solid rgba(137, 160, 205, 0.18);
+  border-radius: 14px;
+  background: #0b1730;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+}
+
+.bubble-focus-lab .bubble-code-panel .bubble-inspector-label {
+  color: #91a7d0;
+}
+
+.bubble-focus-lab .bubble-code-panel pre {
+  max-height: none;
+  color: #e7eeff;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.bubble-focus-lab .bubble-code-panel code {
+  color: #e7eeff;
+  border-left-color: transparent;
+}
+
+.bubble-focus-lab .bubble-code-panel code.active {
+  border-left-color: #e09a00;
+  background: #182b4b;
+  color: #e7eeff;
+}
+
+.bubble-focus-lab .bubble-code-panel code > span:first-child {
+  color: #6f83aa;
+}
+
+.bubble-sync-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.35fr) minmax(0, 0.95fr);
+  margin: 16px 26px 0;
+  border-top: 1px solid rgba(137, 160, 205, 0.12);
+  border-bottom: 1px solid rgba(137, 160, 205, 0.12);
+}
+
+.bubble-sync-bar article {
+  min-width: 0;
+  padding: 14px 16px 15px;
+}
+
+.bubble-sync-bar article + article {
+  border-left: 1px solid rgba(137, 160, 205, 0.12);
+}
+
+.bubble-sync-label {
+  display: block;
+  margin-bottom: 8px;
+  color: #7f93ba;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.bubble-sync-bar strong {
+  display: block;
+  overflow: hidden;
+  color: #f3f6ff;
+  font-size: 14px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bubble-sync-bar small {
+  display: block;
+  margin-top: 5px;
+  color: #9eb0d2;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.bubble-sync-code-line {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(2, 8, 23, 0.42);
+}
+
+.bubble-sync-code-line b {
+  flex: 0 0 22px;
+  color: #ffbd59;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: right;
+}
+
+.bubble-sync-line-editor {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  border: 1px solid rgba(137, 160, 205, 0.18);
+  border-radius: 7px;
+  background: #0e1a33;
+}
+
+.bubble-sync-line-editor .monaco-editor,
+.bubble-sync-line-editor .monaco-editor .overflow-guard,
+.bubble-sync-line-editor .monaco-editor-background {
+  background: #0e1a33;
+}
+
+.bubble-sync-line-editor .monaco-editor .margin {
+  background: #0e1a33;
+}
+
+.pixi-canvas-mount {
+  position: absolute;
+  inset: 0;
+}
+
+.bubble-canvas-hit-target {
+  position: absolute;
+  z-index: 2;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  outline: none;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transform: translateX(-50%);
+}
+
+.bubble-canvas-hit-target.dragging {
+  cursor: grabbing;
+}
+
+.bubble-canvas-hit-target:focus-visible {
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 7px rgba(255, 189, 89, 0.65);
+}
+
+.bubble-decision-rail {
+  display: flex;
+  min-height: 88px;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  padding: 14px 24px;
+  color: #b8c6df;
+  text-align: center;
+  transition: color 160ms ease, background 160ms ease;
+}
+
+.bubble-decision-rail.success {
+  background: rgba(75, 221, 170, 0.07);
+  color: #a8f2d5;
+}
+
+.bubble-decision-rail.retry {
+  background: rgba(255, 189, 89, 0.075);
+  color: #ffddaa;
+}
+
+.bubble-decision-rail strong {
+  font-size: 15px;
+}
+
+.bubble-tap-hint {
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 850;
+}
+
+.bubble-drag-hint {
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 850;
+}
+
+.bubble-drag-subhint {
+  color: #7e92b8;
+  font-size: 12px;
+}
+
+.bubble-choice-divider {
+  color: #62769e;
+  font-size: 12px;
+}
+
+.bubble-primary-action,
+.bubble-keep-action {
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.bubble-primary-action {
+  border: 0;
+  background: #f4f7ff;
+  color: #0b1730;
+  box-shadow: 0 8px 24px rgba(2, 8, 23, 0.22);
+}
+
+.bubble-primary-action:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+
+.bubble-keep-action {
+  border: 1px solid rgba(171, 191, 229, 0.32);
+  background: transparent;
+  color: #dbe5f7;
+}
+
+.bubble-keep-action:hover:not(:disabled) {
+  border-color: rgba(211, 224, 248, 0.72);
+  background: rgba(171, 191, 229, 0.08);
+}
+
+.bubble-keep-action:disabled {
+  cursor: wait;
+  opacity: 0.45;
+}
+
+.bubble-quiet-actions {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 3px;
+  padding: 0 20px;
+  border-top: 1px solid rgba(137, 160, 205, 0.1);
+  color: #63779e;
+  font-size: 11px;
+}
+
+.bubble-quiet-actions button {
+  font-size: 11px;
+}
+
+.bubble-quiet-actions > span {
+  margin-left: auto;
+}
+
+.bubble-more {
+  border-top: 1px solid rgba(137, 160, 205, 0.1);
+}
+
+.bubble-more > summary {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 26px;
+  color: #7f93ba;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+}
+
+.bubble-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.bubble-more > summary svg {
+  transition: transform 180ms ease;
+}
+
+.bubble-more[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.bubble-more-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
+  gap: 18px;
+  padding: 0 22px 22px;
+}
+
+.bubble-focus-lab .bubble-code-panel {
+  padding: 16px;
+  border: 1px solid rgba(137, 160, 205, 0.18);
+  border-radius: 14px;
+  background: #0b1730;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+}
+
+.bubble-focus-lab .bubble-code-panel pre {
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.bubble-focus-lab .bubble-code-panel code {
+  padding: 4px 8px;
+}
+
+.bubble-monaco-editor {
+  width: 100%;
+  min-height: 230px;
+  overflow: hidden;
+  border: 1px solid rgba(137, 160, 205, 0.2);
+  border-radius: 10px;
+  background: #0e1a33;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+}
+
+.bubble-monaco-editor .monaco-editor,
+.bubble-monaco-editor .monaco-editor .overflow-guard,
+.bubble-monaco-editor .monaco-editor-background {
+  border-radius: 9px;
+  background: #0e1a33;
+}
+
+.bubble-monaco-editor .bubble-monaco-active-line {
+  background: #263b5d;
+}
+
+.bubble-monaco-editor .bubble-monaco-active-line-number {
+  color: #ffd166 !important;
+  font-weight: 700;
+}
+
+.bubble-monaco-editor .bubble-monaco-active-gutter {
+  width: 3px !important;
+  margin-left: 2px;
+  background: #4bddaa;
+}
+
+.bubble-monaco-editor .monaco-editor .margin {
+  background: #0e1a33;
+}
+
+.bubble-settings {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 4px 0;
+}
+
+.bubble-focus-lab .bubble-speed-control {
+  justify-self: start;
+}
+
+.bubble-focus-lab .bubble-custom-input {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.bubble-focus-lab .bubble-custom-input input {
+  grid-column: 1;
+}
+
+.lesson-support-details {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.lesson-support-details > summary {
+  padding: 18px 4px 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.lesson-support-details > div {
+  padding-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .lesson-layout--focus .lesson-main {
+    padding: 14px;
+  }
+
+  .bubble-focus-lab {
+    border-radius: 18px;
+  }
+
+  .bubble-focus-head {
+    min-height: 52px;
+    padding: 0 16px;
+  }
+
+  .bubble-focus-prompt {
+    padding: 16px 16px 18px;
+  }
+
+  .bubble-focus-prompt h3 {
+    font-size: clamp(27px, 9vw, 38px);
+  }
+
+  .bubble-focus-prompt > span {
+    font-size: 13px;
+  }
+
+  .bubble-lesson-steps {
+    margin-bottom: 14px;
+    padding: 0 16px;
+    gap: 4px;
+  }
+
+  .bubble-lesson-steps li {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 5px;
+    padding: 7px 4px;
+    text-align: center;
+  }
+
+  .bubble-lesson-steps strong {
+    font-size: 11px;
+  }
+
+  .bubble-lesson-steps small {
+    font-size: 10px;
+  }
+
+  .bubble-round-progress,
+  .bubble-focus-stage {
+    margin-right: 12px;
+    margin-left: 12px;
+  }
+
+  .bubble-focus-stage {
+    width: calc(100% - 24px);
+    height: 300px;
+    border-radius: 18px;
+  }
+
+  .bubble-sync-bar {
+    grid-template-columns: minmax(0, 1fr);
+    margin: 14px 12px 0;
+  }
+
+  .bubble-sync-bar article + article {
+    border-top: 1px solid rgba(137, 160, 205, 0.12);
+    border-left: 0;
+  }
+
+  .bubble-sync-bar article {
+    padding: 12px 14px;
+  }
+
+  .bubble-sync-bar strong {
+    white-space: normal;
+  }
+
+  .bubble-decision-rail {
+    min-height: 92px;
+    flex-wrap: wrap;
+    gap: 9px;
+    padding: 14px 16px;
+  }
+
+  .bubble-tap-hint {
+    width: 100%;
+  }
+
+  .bubble-drag-hint {
+    width: 100%;
+  }
+
+  .bubble-choice-divider {
+    display: none;
+  }
+
+  .bubble-quiet-actions {
+    flex-wrap: wrap;
+    padding: 5px 10px;
+  }
+
+  .bubble-quiet-actions > span {
+    width: 100%;
+    margin: 0;
+    padding: 0 9px 5px;
+  }
+
+  .bubble-more-grid {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 12px 16px;
+  }
+
+  .bubble-focus-lab .bubble-custom-input {
+    grid-template-columns: 1fr;
+  }
+
+  .bubble-focus-lab .bubble-custom-input input {
+    grid-column: auto;
+  }
+
+  .bubble-main-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 0 12px;
+  }
+
+  .bubble-main-grid .bubble-focus-stage {
+    width: 100%;
+    height: 300px;
+    margin: 0;
+  }
+
+  .bubble-main-grid .bubble-sync-bar {
+    margin: 0 0 10px;
+  }
+
+  .bubble-main-grid .bubble-more {
+    margin: 0;
+  }
+}
+
+/* Keep these theme overrides after the compact layout rules so the white
+   theme wins over the shared dark editor-card styles above. */
+.bubble-focus-lab.bubble-light-theme .bubble-more {
+  border-color: #d7e1ee;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.bubble-focus-lab.bubble-light-theme .bubble-code-panel {
+  border-color: #d7e1ee;
+  background: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.bubble-focus-lab.bubble-light-theme .bubble-code-panel .bubble-inspector-label,
+.bubble-focus-lab.bubble-light-theme .bubble-more > summary {
+  color: #637694;
+}
+
+.bubble-focus-lab.bubble-light-theme .bubble-code-panel pre,
+.bubble-focus-lab.bubble-light-theme .bubble-code-panel code {
+  color: #17233f;
+}
+
+.bubble-focus-lab.bubble-light-theme .bubble-code-panel code.active {
+  border-left-color: #d28a00;
+  background: #fff4bf;
+  color: #17233f;
+}
+
+.bubble-focus-lab.bubble-light-theme .bubble-code-panel code > span:first-child {
+  color: #8390a8;
 }

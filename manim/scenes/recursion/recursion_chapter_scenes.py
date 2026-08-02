@@ -150,8 +150,8 @@ class RecursionBaseCaseVisualization(RecursionScene):
             Text("if (n == 0) return;", font=MONO_FONT, font_size=21, color=WHITE),
             Text("solve(n - 1);  ← 参数逼近", font=FONT, font_size=21, color=GREEN_LIGHT),
         ).arrange(DOWN, buff=0.12)
-        written.move_to(LEFT * 2.05 + DOWN * 1.75)
-        reachable.move_to(RIGHT * 2.05 + DOWN * 1.75)
+        written.move_to(LEFT * 2.2 + DOWN * 1.75)
+        reachable.move_to(RIGHT * 2.2 + DOWN * 1.75)
         self.play(FadeIn(written, shift=UP * 0.08), FadeIn(reachable, shift=UP * 0.08), run_time=0.55)
 
         # 镜头5：总结最小输入检查法
@@ -215,11 +215,11 @@ class RecursionCallStackVisualization(RecursionScene):
 
         # 镜头2：上层栈帧暂停，最深层命中出口
         hit = Text("命中出口，直接返回", font=FONT, font_size=20, color=GREEN_LIGHT).next_to(frames[-1], RIGHT, buff=0.25)
-        waiting = Text("父层暂停等待…", font=FONT, font_size=20, color=MUTED).next_to(frames[0], RIGHT, buff=0.25)
+        waiting = Text("父层暂停等待…", font=FONT, font_size=20, color=MUTED).next_to(frames[1], RIGHT, buff=0.25)
         self.play(frames[-1][0].animate.set_fill(GREEN).set_stroke(GREEN_LIGHT), FadeIn(hit), FadeIn(waiting), run_time=0.55)
 
         panel = self.code_panel(["    long long child = recursiveSum(n - 1);", "    return n + child;"], width=6.0)
-        panel.next_to(frames, RIGHT, buff=1.2)
+        panel.move_to(DOWN * 2.52)
         self.play(FadeIn(panel, shift=UP * 0.12), run_time=0.55)
 
         # 镜头3：右侧依次出现 1、3、6、10
@@ -365,32 +365,32 @@ class RecursionHanoiVisualization(RecursionScene):
             stacks[src].remove(disk_index)
             stacks[target].append(disk_index)
             target_y = bottom_y + 0.22 + 0.3 * (len(stacks[target]) - 1)
-            self.play(disks[disk_index].animate(path_arc=1.6).move_to([centers[target], target_y, 0]), run_time=0.26)
+            self.play(disks[disk_index].animate(path_arc=1.6).move_to([centers[target], target_y, 0]), run_time=0.22)
 
         # 镜头2：第一步，上面 n-1 个从 A 整体搬到 B（小盘借助 C，角色互换）
-        self.play(steps[0][0].animate.set_stroke("#facc15", width=4.5), run_time=0.2)
+        self.play(steps[0][0].animate.set_stroke("#facc15", width=4.5), run_time=0.15)
         caption = Text("hanoi(2, A→B)，C 作辅助", font=FONT, font_size=20, color=BLUE_LIGHT).next_to(steps, DOWN, buff=0.3)
-        self.play(FadeIn(caption, shift=UP * 0.08), run_time=0.3)
+        self.play(FadeIn(caption, shift=UP * 0.08), run_time=0.25)
         move(2, 2)
         move(1, 1)
         move(2, 1)
-        self.play(steps[0][0].animate.set_stroke(BLUE_LIGHT, width=2.5), run_time=0.2)
+        self.play(steps[0][0].animate.set_stroke(BLUE_LIGHT, width=2.5), run_time=0.15)
 
         # 镜头3：第二步，最大盘从 A 到 C
-        self.play(steps[1][0].animate.set_stroke("#facc15", width=4.5), run_time=0.2)
+        self.play(steps[1][0].animate.set_stroke("#facc15", width=4.5), run_time=0.15)
         caption2 = Text("最大盘 A→C：一步到位", font=FONT, font_size=20, color=ORANGE_LIGHT).next_to(steps, DOWN, buff=0.3)
-        self.play(ReplacementTransform(caption, caption2), run_time=0.3)
+        self.play(ReplacementTransform(caption, caption2), run_time=0.25)
         move(0, 2)
-        self.play(steps[1][0].animate.set_stroke(ORANGE_LIGHT, width=2.5), run_time=0.2)
+        self.play(steps[1][0].animate.set_stroke(ORANGE_LIGHT, width=2.5), run_time=0.15)
 
         # 镜头4：第三步，n-1 个从 B 到 C
-        self.play(steps[2][0].animate.set_stroke("#facc15", width=4.5), run_time=0.2)
+        self.play(steps[2][0].animate.set_stroke("#facc15", width=4.5), run_time=0.15)
         caption3 = Text("hanoi(2, B→C)，A 作辅助", font=FONT, font_size=20, color=GREEN_LIGHT).next_to(steps, DOWN, buff=0.3)
-        self.play(ReplacementTransform(caption2, caption3), run_time=0.3)
+        self.play(ReplacementTransform(caption2, caption3), run_time=0.25)
         move(2, 0)
         move(1, 2)
         move(2, 2)
-        self.play(steps[2][0].animate.set_stroke(GREEN_LIGHT, width=2.5), FadeOut(caption3), run_time=0.3)
+        self.play(steps[2][0].animate.set_stroke(GREEN_LIGHT, width=2.5), FadeOut(caption3), run_time=0.25)
 
         # 镜头5：三组参数角色交换
         role_title = Text("递归骨架：子调用中角色互换", font=FONT, font_size=23, color=MUTED)
@@ -402,11 +402,11 @@ class RecursionHanoiVisualization(RecursionScene):
         role = VGroup(role_title, role_lines).arrange(DOWN, buff=0.18)
         role.to_edge(DOWN, buff=0.8)
         self.play(FadeIn(role, shift=UP * 0.1), run_time=0.5)
-        self.wait(0.7)
+        self.wait(0.5)
         self.play(FadeOut(role), run_time=0.3)
         footer = self.note("hanoi(n-1, from, aux, to) → 移最大盘 → hanoi(n-1, aux, to, from)")
         self.play(FadeIn(footer), run_time=0.4)
-        self.wait(1.0)
+        self.wait(0.8)
 
 
 class RecursionTreeTraversalVisualization(RecursionScene):
@@ -427,10 +427,10 @@ class RecursionTreeTraversalVisualization(RecursionScene):
 
         def color_order(order, fill, stroke):
             for index in order:
-                self.play(nodes[index][0].animate.set_fill(fill).set_stroke(stroke), run_time=0.11)
+                self.play(nodes[index][0].animate.set_fill(fill).set_stroke(stroke), run_time=0.10)
 
         def reset_nodes():
-            self.play(*[node[0].animate.set_fill(BLUE).set_stroke(BLUE_LIGHT) for node in nodes], run_time=0.35)
+            self.play(*[node[0].animate.set_fill(BLUE).set_stroke(BLUE_LIGHT) for node in nodes], run_time=0.3)
 
         # 镜头2-3：前序
         color_order([0, 1, 3, 4, 2, 5, 6], ORANGE, ORANGE_LIGHT)
@@ -458,7 +458,7 @@ class RecursionTreeTraversalVisualization(RecursionScene):
         ).arrange(DOWN, buff=0.16)
         empty.to_edge(DOWN, buff=0.72)
         self.play(FadeIn(empty, shift=UP * 0.1), run_time=0.5)
-        self.wait(1.5)
+        self.wait(1.2)
 
 
 class RecursionDebugVisualization(RecursionScene):

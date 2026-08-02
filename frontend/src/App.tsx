@@ -21,7 +21,7 @@ import {
   Trophy,
 } from "lucide-react";
 import Editor from "@monaco-editor/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useParams } from "react-router-dom";
 import { chapters, findProblem, firstLessonPath, type Chapter, type Lesson } from "./data/curriculum";
 import {
@@ -30,6 +30,8 @@ import {
   type ChapterSummaryQuiz,
   type ProblemGuide,
 } from "./data/support";
+
+const InteractiveBubbleSort = lazy(() => import("./InteractiveBubbleSort"));
 
 const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
 const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
@@ -229,11 +231,13 @@ function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
   const { chapterId, lessonId } = useParams();
   const chapter = chapters.find((item) => item.id === chapterId) ?? chapters[1];
   const lesson = chapter.lessons.find((item) => item.id === lessonId) ?? chapter.lessons[0];
+  const [mediaMode, setMediaMode] = useState<"interactive" | "video">("interactive");
 
   if (!lesson) {
     return <Navigate to={firstLessonPath} replace />;
   }
 
+  const hasInteractiveLab = lesson.id === "bubble-sort";
   const lessonProgress = summarizeLessonProgress(lesson, progress);
   const recommendedProblem = lesson.problems.find((problem) => !progress.acceptedProblems[problem.id]);
   const nextLessonPath = findNextLessonPath(chapter.id, lesson.id);
@@ -246,9 +250,43 @@ function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
     : nextLessonPath
       ? "进入下一课"
       : "查看统计看板";
+  const isInteractiveFocus = hasInteractiveLab && mediaMode === "interactive";
+  const lessonSupport = (
+    <>
+      <section className="concept-band" aria-label="核心概念">
+        {lesson.concepts.map((concept) => (
+          <span key={concept}>{concept}</span>
+        ))}
+      </section>
+
+      <section className="notes-grid">
+        <article>
+          <div className="section-title">
+            <BookOpen size={18} />
+            <h3>理解路径</h3>
+          </div>
+          <ol className="steps">
+            {lesson.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </article>
+
+        <article>
+          <div className="section-title">
+            <Code2 size={18} />
+            <h3>C++ 代码</h3>
+          </div>
+          <pre className="code-block">
+            <code>{lesson.code}</code>
+          </pre>
+        </article>
+      </section>
+    </>
+  );
 
   return (
-    <div className="lesson-layout">
+    <div className={`lesson-layout ${isInteractiveFocus ? "lesson-layout--focus" : ""}`}>
       <section className="lesson-main">
         <div className="lesson-heading">
           <div>
@@ -274,59 +312,85 @@ function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
           </div>
         </div>
 
-        <div className="video-panel">
-          {lesson.videoUrl ? (
-            <video
-              controls
-              preload="metadata"
-              poster={lesson.previewImage}
-              src={lesson.videoUrl}
-            />
-          ) : (
-            <div className="video-production-placeholder" role="status">
-              <PlayCircle size={42} />
-              <strong>可视化视频正在制作</strong>
-              <span>本课讲义、C++ 示例和练习已可学习，成片后将在此自动接入。</span>
+        {hasInteractiveLab && (
+          <div className="lesson-media-switch" aria-label="学习方式">
+            <button
+              type="button"
+              className={mediaMode === "interactive" ? "active" : ""}
+              aria-pressed={mediaMode === "interactive"}
+              onClick={() => setMediaMode("interactive")}
+            >
+              <FlaskConical size={17} />
+              互动实验
+              <span>推荐</span>
+            </button>
+            <button
+              type="button"
+              className={mediaMode === "video" ? "active" : ""}
+              aria-pressed={mediaMode === "video"}
+              onClick={() => setMediaMode("video")}
+            >
+              <PlayCircle size={17} />
+              视频讲解
+            </button>
+          </div>
+        )}
+
+        {hasInteractiveLab && mediaMode === "interactive" ? (
+          <Suspense
+            fallback={
+              <div className="interactive-lab-loading" role="status">
+                <FlaskConical size={26} />
+                <strong>正在启动 PixiJS 互动实验…</strong>
+              </div>
+            }
+          >
+            <InteractiveBubbleSort />
+          </Suspense>
+        ) : (
+          <div className="video-panel">
+            {lesson.videoUrl ? (
+              <video
+                controls
+                preload="metadata"
+                poster={lesson.previewImage}
+                src={lesson.videoUrl}
+              />
+            ) : (
+              <div className="video-production-placeholder" role="status">
+                <PlayCircle size={42} />
+                <strong>可视化视频正在制作</strong>
+                <span>本课讲义、C++ 示例和练习已可学习，成片后将在此自动接入。</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {isInteractiveFocus ? (
+          <details className="lesson-support-details">
+            <summary>本课讲义、完整代码与章节练习</summary>
+            <div>
+              {lessonSupport}
+              {chapterQuiz && (
+                <ChapterSummaryQuizPanel
+                  quiz={chapterQuiz}
+                  chapter={chapter}
+                  progress={progress}
+                />
+              )}
             </div>
-          )}
-        </div>
-
-        <section className="concept-band" aria-label="核心概念">
-          {lesson.concepts.map((concept) => (
-            <span key={concept}>{concept}</span>
-          ))}
-        </section>
-
-        <section className="notes-grid">
-          <article>
-            <div className="section-title">
-              <BookOpen size={18} />
-              <h3>理解路径</h3>
-            </div>
-            <ol className="steps">
-              {lesson.steps.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-          </article>
-
-          <article>
-            <div className="section-title">
-              <Code2 size={18} />
-              <h3>C++ 代码</h3>
-            </div>
-            <pre className="code-block">
-              <code>{lesson.code}</code>
-            </pre>
-          </article>
-        </section>
-
-        {chapterQuiz && (
-          <ChapterSummaryQuizPanel quiz={chapterQuiz} chapter={chapter} progress={progress} />
+          </details>
+        ) : (
+          <>
+            {lessonSupport}
+            {chapterQuiz && (
+              <ChapterSummaryQuizPanel quiz={chapterQuiz} chapter={chapter} progress={progress} />
+            )}
+          </>
         )}
       </section>
 
-      <aside className="practice-panel">
+      <aside className={`practice-panel ${isInteractiveFocus ? "practice-panel--focus-hidden" : ""}`}>
         <div className="section-title">
           <BookOpen size={18} />
           <h3>课时</h3>

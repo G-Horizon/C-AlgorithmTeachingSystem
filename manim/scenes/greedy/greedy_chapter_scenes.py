@@ -20,7 +20,7 @@ COMPARE_FILL, SORTED_FILL, SWAP_FILL = "#eab308", "#16a34a", "#f97316"
 
 
 class GreedyScene(Scene):
-    pace_factor = 2.6
+    pace_factor = 4.5
 
     def setup(self):
         self.camera.background_color = BACKGROUND
@@ -156,7 +156,7 @@ class GreedyLocalGlobalVisualization(GreedyScene):
         panel = self.code_panel(["while (还有候选) {", "  cur = 收益最大者;", "  ans += cur; 更新;", "  删除 cur; 候选缩小;", "}"],
                                 title="代码映射：候选 · 规则 · 状态更新", width=5.6)
         panel.shift(RIGHT * 0.05)
-        self.play(FadeIn(panel, shift=UP * 0.12), run_time=0.5)
+        self.play(FadeIn(panel, shift=UP * 0.12), FadeOut(check), run_time=0.5)
         self.wait(0.7)
 
 
@@ -280,10 +280,10 @@ class GreedySortScanVisualization(GreedyScene):
                                fill=PURPLE, stroke=PURPLE_LIGHT, size=21, font=FONT).shift(UP * 0.45)
         self.play(FadeOut(wrong), FadeOut(warn), run_time=0.25)
         self.play(FadeIn(complexity, shift=UP * 0.1), run_time=0.4)
-        panel = self.code_panel(["sort(a, cmp);       // 排序", "for (x : a) {", "  合法则入选; 否则置灰;", "}"],
+        panel = self.code_panel(["sort(a,cmp); // 排序", "for (x : a) {", "  合法则入选;否则置灰;", "}"],
                                 title="代码映射：排序 + 扫描", width=5.4)
         panel.shift(RIGHT * 0.1)
-        self.play(FadeIn(panel, shift=UP * 0.12), run_time=0.5)
+        self.play(FadeIn(panel, shift=UP * 0.12), FadeOut(complexity), run_time=0.5)
         self.wait(0.7)
 
 
@@ -293,24 +293,25 @@ class GreedyActivitySelectionVisualization(GreedyScene):
         axis = NumberLine(x_range=[0, 10, 1], length=8.6, include_numbers=True, font_size=16).shift(UP * 1.75)
         interval_specs = [(0.5, 3), (1.5, 4.5), (3, 5), (4.2, 7), (5.2, 8), (7.2, 9.5)]
 
-        def make_bar(spec, y):
+        def make_bar(spec, y, ax):
             l, r = spec
             bar = RoundedRectangle(width=(r - l) * 0.62, height=0.34, corner_radius=0.07,
                                    fill_color=SLATE, fill_opacity=1, stroke_color=SLATE_LIGHT, stroke_width=2)
-            bar.move_to([(l + r - 10) / 2 * 0.62, y, 0])
+            pos = ax.n2p((l + r) / 2)
+            bar.move_to([pos[0], y, 0])
             return bar
 
         # ---- 镜头1：多个活动区间叠放在时间轴上 ----
         y0 = 0.8
         scrambled = [(4.2, 7), (1.5, 4.5), (0.5, 3), (5.2, 8), (3, 5), (7.2, 9.5)]
-        bars = VGroup(*[make_bar(s, y0 - i * 0.42) for i, s in enumerate(scrambled)])
+        bars = VGroup(*[make_bar(s, y0 - i * 0.42, axis) for i, s in enumerate(scrambled)])
         self.play(Create(axis), run_time=0.45)
         self.play(LaggedStart(*[FadeIn(x) for x in bars], lag_ratio=0.08), run_time=0.55)
         self.show_note("多个活动叠放：相互冲突，目标是最多不冲突的活动", BLUE_LIGHT)
         self.wait(0.5)
 
         # ---- 镜头2：按右端点从小到大重排 ----
-        sorted_bars = VGroup(*[make_bar(s, y0 - i * 0.42) for i, s in enumerate(interval_specs)])
+        sorted_bars = VGroup(*[make_bar(s, y0 - i * 0.42, axis) for i, s in enumerate(interval_specs)])
         self.play(Transform(bars, sorted_bars), run_time=0.6)
         label = Text("按右端点升序重排", font=FONT, font_size=21, color=YELLOW_LIGHT).shift(DOWN * 1.5)
         self.play(FadeIn(label), run_time=0.3)
@@ -321,16 +322,18 @@ class GreedyActivitySelectionVisualization(GreedyScene):
         lastEnd = Line(UP * 0.28, DOWN * 0.28, color=POINTER_PINK, stroke_width=5)
         lastEnd.move_to(axis.n2p(0.5))
         tag = Text("lastEnd", font=MONO_FONT, font_size=17, color=POINTER_PINK).next_to(lastEnd, UP, buff=0.08)
-        self.play(bars[2].animate.set_fill(GREEN).set_stroke(GREEN_LIGHT, width=3.4), run_time=0.35)
+        self.play(bars[0].animate.set_fill(GREEN).set_stroke(GREEN_LIGHT, width=3.4), run_time=0.35)
         self.play(Create(lastEnd), FadeIn(tag), run_time=0.35)
-        self.play(bars[0].animate.set_fill(GRAY).set_opacity(0.32), bars[1].animate.set_fill(GRAY).set_opacity(0.32), run_time=0.4)
+        self.play(lastEnd.animate.move_to(axis.n2p(3)), tag.animate.next_to(axis.n2p(3), UP, buff=0.08), run_time=0.35)
+        self.play(bars[1].animate.set_fill(GRAY).set_opacity(0.32), run_time=0.4)
         self.show_note("选中 (0.5, 3)，lastEnd = 3；与之冲突的区间变灰")
         self.wait(0.5)
 
         # ---- 镜头4：扫描剩余区间，start >= lastEnd 依次入选 ----
-        for idx in [4, 2]:
+        for idx in [2, 4]:
             self.play(bars[idx].animate.set_fill(GREEN).set_stroke(GREEN_LIGHT, width=3.4), run_time=0.32)
-            self.play(lastEnd.animate.move_to(axis.n2p(interval_specs[idx][1])), run_time=0.35)
+            self.play(lastEnd.animate.move_to(axis.n2p(interval_specs[idx][1])),
+                      tag.animate.next_to(axis.n2p(interval_specs[idx][1]), UP, buff=0.08), run_time=0.35)
             self.wait(0.3)
         self.play(bars[3].animate.set_fill(GRAY).set_opacity(0.32), bars[5].animate.set_fill(GRAY).set_opacity(0.32), run_time=0.4)
         self.show_note("start ≥ lastEnd 即可衔接：共选出 3 个活动")
@@ -340,7 +343,7 @@ class GreedyActivitySelectionVisualization(GreedyScene):
         self.play(FadeOut(axis), FadeOut(bars), FadeOut(lastEnd), FadeOut(tag), FadeOut(label), run_time=0.3)
         axis2 = NumberLine(x_range=[0, 6, 1], length=5.0, include_numbers=True, font_size=15).shift(DOWN * 0.55)
         ce = [(1, 5), (2, 3), (3, 4), (4, 6)]
-        bars2 = VGroup(*[make_bar(s, 0.65 - i * 0.42) for i, s in enumerate(ce)])
+        bars2 = VGroup(*[make_bar(s, 0.65 - i * 0.42, axis2) for i, s in enumerate(ce)])
         for bar, color in zip(bars2, [ORANGE, SLATE, SLATE, SLATE]):
             bar.set_fill(color)
         bar_longest = self.card("最长优先：选 [1,5] → 1 个", width=4.2, height=0.7, fill=ORANGE, stroke=RED_LIGHT,
@@ -417,7 +420,7 @@ class GreedyIntervalCoverVisualization(GreedyScene):
         self.wait(0.5)
 
         # ---- 片尾代码面板：排序 · 候选扫描 · farthest · cover ----
-        panel = self.code_panel(["sort(区间, 按左端点);", "cover = L; i = 0;", "while (cover < R) {", "  mx = max(..., r);", "  if (mx == cover) 失败;", "  ans++; cover = mx;", "}"],
+        panel = self.code_panel(["sort(区间, 按左端点);", "cover = L; i = 0;", "while (cover < R) {", "  mx = max(..., r);", "  if (mx==cover) 失败;", "  ans++; cover = mx;", "}"],
                                 title="代码映射：候选扫描 · farthest · cover", width=5.7)
         panel.shift(RIGHT * 0.0)
         self.play(FadeOut(axis2), FadeOut(target2), FadeOut(bad_lines), FadeOut(gap), run_time=0.28)
@@ -439,7 +442,7 @@ class GreedyWaterQueueVisualization(GreedyScene):
             return out
 
         def bar(w, x, y):
-            return Rectangle(width=0.42, height=max(w * 0.13, 0.06), fill_color=BLUE, fill_opacity=0.95,
+            return Rectangle(width=0.42, height=max(w * 0.08, 0.06), fill_color=BLUE, fill_opacity=0.95,
                              stroke_color=BLUE_LIGHT, stroke_width=1.4).move_to([x, y, 0])
 
         # ---- 镜头1：多人携带不同接水时间，按原顺序排队 ----
@@ -450,7 +453,7 @@ class GreedyWaterQueueVisualization(GreedyScene):
 
         # ---- 镜头2：等待条累加，长任务在前造成大面积等待 ----
         w0 = waits(queue)
-        bars = VGroup(*[bar(w, people[i].get_center()[0], people[i].get_center()[1] - 0.62)
+        bars = VGroup(*[bar(w, people[i].get_center()[0], people[i].get_center()[1] - 0.95)
                         for i, w in enumerate(w0)])
         total0 = self.card("总等待 = 0 + 6 + 8 + 13 + 14 = 41", width=4.6, height=0.68, fill=ORANGE,
                            stroke=RED_LIGHT, size=20, font=FONT).shift(DOWN * 1.35)
@@ -464,7 +467,7 @@ class GreedyWaterQueueVisualization(GreedyScene):
         self.play(FadeOut(total0), run_time=0.25)
         self.play(TransformFromCopy(people, sorted_people), run_time=0.5)
         w1 = waits(sorted_q)
-        bars2 = VGroup(*[bar(w, sorted_people[i].get_center()[0], sorted_people[i].get_center()[1] - 0.62)
+        bars2 = VGroup(*[bar(w, sorted_people[i].get_center()[0], sorted_people[i].get_center()[1] - 0.95)
                          for i, w in enumerate(w1)])
         self.play(Transform(bars, bars2), run_time=0.45)
         total1 = self.card("总等待 = 0 + 1 + 3 + 6 + 11 = 21", width=4.6, height=0.68, fill=GREEN,
@@ -570,7 +573,7 @@ class GreedyCoinsCounterexampleVisualization(GreedyScene):
         panel = self.code_panel(["// 贪心(可能非最优)", "while (target > 0) {", "  cnt++; target -= x;", "}", "// 反例 → 用 DP/搜索"],
                                 title="代码映射：贪心结果不当标准答案", width=5.8)
         panel.shift(RIGHT * 0.0)
-        self.play(FadeIn(panel, shift=UP * 0.12), run_time=0.5)
+        self.play(FadeIn(panel, shift=UP * 0.12), FadeOut(fallback), run_time=0.5)
         self.wait(0.7)
 
 
@@ -669,7 +672,7 @@ class GreedyExchangeProofVisualization(GreedyScene):
         checks = VGroup(
             Text("① 方案仍合法 ✓", font=FONT, weight="BOLD", font_size=23, color=GREEN_LIGHT),
             Text("② 目标值不变差 ✓", font=FONT, weight="BOLD", font_size=23, color=GREEN_LIGHT),
-        ).arrange(DOWN, buff=0.2).shift(RIGHT * 3.2 + DOWN * 0.1)
+        ).arrange(DOWN, buff=0.2).shift(DOWN * 1.45)
         self.play(FadeIn(checks[0], shift=UP * 0.1), run_time=0.35)
         self.wait(0.3)
         self.play(FadeIn(checks[1], shift=UP * 0.1), run_time=0.35)

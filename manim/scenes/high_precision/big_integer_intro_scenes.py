@@ -287,30 +287,29 @@ class BigIntegerStorageVisualization(BigIntegerIntroBase):
         steps = VGroup()
         for digit in range(10):
             box = RoundedRectangle(
-                width=0.46,
-                height=0.46,
+                width=0.4,
+                height=0.4,
                 corner_radius=0.07,
                 stroke_width=2,
                 stroke_color="#94a3b8",
                 fill_color="#1e293b",
                 fill_opacity=0.95,
             )
-            char_text = Text(f"'{digit}'", font=MONO_FONT, weight="BOLD", font_size=19, color=WHITE)
+            char_text = Text(f"'{digit}'", font=MONO_FONT, weight="BOLD", font_size=17, color=WHITE)
             char_text.move_to(box.get_center())
-            code_text = Text(f"{48 + digit}", font=MONO_FONT, font_size=13, color="#94a3b8")
-            code_text.next_to(box, DOWN, buff=0.05)
+            code_text = Text(f"{48 + digit}", font=MONO_FONT, font_size=12, color="#94a3b8")
+            code_text.next_to(box, DOWN, buff=0.04)
             step = VGroup(box, char_text, code_text)
-            step.move_to(LEFT * 2.2 + RIGHT * digit * 0.38 + UP * digit * 0.18)
+            step.move_to(LEFT * 2.2 + RIGHT * digit * 0.36 + UP * digit * 0.16 + DOWN * 2.55)
             steps.add(step)
 
-        steps.next_to(formula, DOWN, buff=0.42)
-        start_point = steps[0].get_center() + LEFT * 0.6
-        end_point = steps[7].get_center() + LEFT * 0.6
+        start_point = steps[0].get_center() + LEFT * 0.62
+        end_point = steps[7].get_center() + LEFT * 0.62
         gap = DoubleArrow(start_point, end_point, color="#fde68a", stroke_width=3.5, buff=0)
         gap_label = Text("差 7：55 - 48", font=MONO_FONT, font_size=21, color="#fef3c7")
         gap_label.next_to(gap, LEFT, buff=0.16)
         note = Text("ASCII 表里字符都有编号：'0' 是 48，'7' 是 55，相减就是数字 7", font=FONT, font_size=22, color=MUTED)
-        note.next_to(steps, DOWN, buff=0.3)
+        note.move_to(DOWN * 3.35)
 
         self.play(FadeIn(steps, shift=UP * 0.12), run_time=0.75)
         self.play(

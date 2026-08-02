@@ -83,7 +83,7 @@ class LeadingZeroNormalizationVisualization(Scene):
         )
         array_case = self.make_state_panel(
             "减法原始结果",
-            "c = [1, 0, 0, 0]",
+            "c = [1,0,0,0]",
             "高位多个 0 不是规范结果",
             "#7c2d12",
             "#fed7aa",
@@ -182,7 +182,7 @@ class LeadingZeroNormalizationVisualization(Scene):
 
     def make_state_panel(self, title_text, value_text, problem_text, fill, stroke):
         box = RoundedRectangle(
-            width=3.15,
+            width=3.25,
             height=1.75,
             corner_radius=0.12,
             stroke_width=2.5,
@@ -191,7 +191,7 @@ class LeadingZeroNormalizationVisualization(Scene):
             fill_opacity=0.9,
         )
         title = Text(title_text, font=FONT, font_size=22, color="#e0f2fe")
-        value = Text(value_text, font=MONO_FONT, weight="BOLD", font_size=26, color=WHITE)
+        value = Text(value_text, font=MONO_FONT, weight="BOLD", font_size=20, color=WHITE)
         problem = Text(problem_text, font=FONT, font_size=19, color="#fed7aa")
         content = VGroup(title, value, problem).arrange(DOWN, buff=0.16)
         content.move_to(box.get_center())
