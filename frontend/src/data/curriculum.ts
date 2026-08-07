@@ -635,6 +635,62 @@ int main() {
     return 0;
 }`;
 
+// 填空练习版：把核心语句替换成 ____，降低入门难度（填好即通过，已验证 Accepted）
+const bubbleSortBlankCode = `#include <iostream>
+#include <vector>
+using namespace std;
+
+int main() {
+    int n;
+    cin >> n;
+    vector<int> a(n);
+    for (int i = 0; i < n; i++) cin >> a[i];
+
+    for (int i = 0; i < n - 1; i++) {
+        bool changed = false;
+        for (int j = 0; j < n - i - 1; j++) {
+            if (____) {           // 填空 1：比较相邻两个数
+                ____;             // 填空 2：交换相邻两个数
+                changed = true;
+            }
+        }
+        if (!changed) break;
+    }
+
+    for (int i = 0; i < n; i++) {
+        if (i) cout << ' ';
+        cout << a[i];
+    }
+    return 0;
+}`;
+
+const selectionSortBlankCode = `#include <iostream>
+#include <vector>
+using namespace std;
+
+int main() {
+    int n;
+    cin >> n;
+    vector<int> a(n);
+    for (int i = 0; i < n; i++) cin >> a[i];
+
+    for (int i = 0; i < n - 1; i++) {
+        int minIndex = i;
+        for (int j = i + 1; j < n; j++) {
+            if (____) {           // 填空 1：判断当前数是否更小
+                ____;             // 填空 2：更新最小值下标
+            }
+        }
+        ____;                     // 填空 3：把最小值交换到位置 i
+    }
+
+    for (int i = 0; i < n; i++) {
+        if (i) cout << ' ';
+        cout << a[i];
+    }
+    return 0;
+}`;
+
 const insertionSortCode = `#include <iostream>
 #include <vector>
 using namespace std;
@@ -1526,7 +1582,11 @@ using namespace std;
 int main() {
     int n;
     cin >> n;
-    // TODO: 用 string 逐个读入并原样输出
+    string s;
+    while (n--) {
+        ____;                     // 填空 1：读入一个大整数
+        ____;                     // 填空 2：原样输出并换行
+    }
     return 0;
 }`,
           },
@@ -2476,7 +2536,7 @@ int main() {
             difficulty: "入门",
             focus: "双重循环与相邻交换",
             status: "ready",
-            starterCode: bubbleSortCode,
+            starterCode: bubbleSortBlankCode,
           },
           {
             id: "bubble-sort-count",
@@ -2538,7 +2598,7 @@ int main() {
             difficulty: "入门",
             focus: "维护 minIndex 并在每轮结束后交换",
             status: "ready",
-            starterCode: selectionSortCode,
+            starterCode: selectionSortBlankCode,
           },
           {
             id: "selection-sort-trace",

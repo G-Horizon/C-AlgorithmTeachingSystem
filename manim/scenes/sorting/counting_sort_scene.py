@@ -99,7 +99,6 @@ class CountingSortVisualization(Scene):
         self.play(FadeIn(VGroup(scan_pointer, bucket_pointer)), FadeIn(status, shift=UP * 0.15), run_time=0.55)
 
         for index, value in enumerate(values):
-            fast = index >= 3
             text = Text(
                 f"读到 a[{index}] = {value}，所以 count[{value}] 加 1",
                 font=FONT,
@@ -113,11 +112,11 @@ class CountingSortVisualization(Scene):
                 color_cell(input_cells[index], COMPARE_FILL, "#fde68a"),
                 color_cell(count_cells[value], COUNT_FILL, COUNT_STROKE),
                 Transform(explanation, text),
-                run_time=0.34 if fast else 0.55,
+                run_time=0.6,
             )
             counts[value] += 1
-            self.play(self.update_cell_text(count_cells[value], counts[value]), run_time=0.24 if fast else 0.42)
-            self.play(reset_cell(input_cells[index]), reset_cell(count_cells[value]), run_time=0.14 if fast else 0.24)
+            self.play(self.update_cell_text(count_cells[value], counts[value]), run_time=0.45)
+            self.play(reset_cell(input_cells[index]), reset_cell(count_cells[value]), run_time=0.2)
 
         counted = Text("统计完成：count[x] 记录了 x 的出现次数", font=FONT, font_size=30, color="#bbf7d0")
         counted.move_to(UP * 0.95)
@@ -145,20 +144,20 @@ class CountingSortVisualization(Scene):
                 bucket_pointer.animate.move_to(pointer_position(count_positions[value]) + DOWN * 0.48),
                 color_cell(count_cells[value], COUNT_FILL, COUNT_STROKE),
                 Transform(explanation, bucket_text),
-                run_time=0.35,
+                run_time=0.55,
             )
 
             for _ in range(amount):
                 self.play(
                     write_pointer.animate.move_to(pointer_position(output_positions[write_index])),
                     color_cell(output_cells[write_index], OUTPUT_FILL, OUTPUT_STROKE),
-                    run_time=0.24,
+                    run_time=0.35,
                 )
-                self.play(self.update_cell_text(output_cells[write_index], value), run_time=0.22)
-                self.play(mark_sorted(output_cells[write_index]), run_time=0.14)
+                self.play(self.update_cell_text(output_cells[write_index], value), run_time=0.35)
+                self.play(mark_sorted(output_cells[write_index]), run_time=0.2)
                 write_index += 1
 
-            self.play(reset_cell(count_cells[value]), run_time=0.18)
+            self.play(reset_cell(count_cells[value]), run_time=0.25)
 
         final_text = Text("有序结果：[0, 1, 2, 2, 3, 3]", font=FONT, font_size=34, color="#bbf7d0")
         final_text.move_to(UP * 0.95)

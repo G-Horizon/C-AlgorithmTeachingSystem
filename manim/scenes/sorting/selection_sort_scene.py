@@ -81,17 +81,16 @@ class SelectionSortVisualization(Scene):
         sorted_label = None
         n = len(values)
         for i in range(n - 1):
-            fast = i >= 2
             pass_label = Text(f"第 {i + 1} 轮：确定位置 {i}", font=FONT, font_size=30, color="#bae6fd")
             pass_label.to_edge(LEFT, buff=0.7).to_edge(UP, buff=1.1)
-            self.play(Transform(caption, pass_label), run_time=0.35 if fast else 0.45)
+            self.play(Transform(caption, pass_label), run_time=0.45)
 
             min_index = i
             self.play(
                 i_pointer.animate.move_to(pointer_position(slot_positions[i])),
                 min_pointer.animate.move_to(pointer_position(slot_positions[i]) + DOWN * 0.52),
                 color_cell(cells[min_index], MIN_FILL, MIN_STROKE),
-                run_time=0.35 if fast else 0.55,
+                run_time=0.55,
             )
 
             assume_text = Text(
@@ -101,12 +100,12 @@ class SelectionSortVisualization(Scene):
                 color=WHITE,
             )
             assume_text.move_to(UP * 1.72)
-            self.play(Transform(comparison_text, assume_text), run_time=0.3 if fast else 0.45)
+            self.play(Transform(comparison_text, assume_text), run_time=0.5)
 
             for j in range(i + 1, n):
                 self.play(
                     j_pointer.animate.move_to(pointer_position(slot_positions[j])),
-                    run_time=0.18 if fast else 0.32,
+                    run_time=0.35,
                 )
 
                 left_value = values[j]
@@ -125,9 +124,9 @@ class SelectionSortVisualization(Scene):
                 self.play(
                     color_cell(cells[j], COMPARE_FILL, "#fde68a"),
                     Transform(comparison_text, next_comparison),
-                    run_time=0.2 if fast else 0.38,
+                    run_time=0.55,
                 )
-                self.wait(0.06 if fast else 0.18)
+                self.wait(0.3)
 
                 if better:
                     old_min_index = min_index
@@ -136,10 +135,10 @@ class SelectionSortVisualization(Scene):
                         reset_cell(cells[old_min_index]),
                         color_cell(cells[min_index], MIN_FILL, MIN_STROKE),
                         min_pointer.animate.move_to(pointer_position(slot_positions[min_index]) + DOWN * 0.52),
-                        run_time=0.24 if fast else 0.45,
+                        run_time=0.45,
                     )
                 else:
-                    self.play(reset_cell(cells[j]), run_time=0.12 if fast else 0.22)
+                    self.play(reset_cell(cells[j]), run_time=0.22)
 
             if min_index != i:
                 swap_text = Text(
@@ -153,33 +152,33 @@ class SelectionSortVisualization(Scene):
                     Transform(comparison_text, swap_text),
                     color_cell(cells[i], SWAP_FILL, "#fed7aa"),
                     color_cell(cells[min_index], SWAP_FILL, "#fed7aa"),
-                    run_time=0.28 if fast else 0.42,
+                    run_time=0.3,
                 )
                 self.play(
                     cells[i].animate(path_arc=-PI / 2).move_to(slot_positions[min_index]),
                     cells[min_index].animate(path_arc=PI / 2).move_to(slot_positions[i]),
-                    run_time=0.45 if fast else 0.75,
+                    run_time=0.7,
                 )
                 cells[i], cells[min_index] = cells[min_index], cells[i]
                 values[i], values[min_index] = values[min_index], values[i]
             else:
                 keep_text = Text("最小值已经在当前位置，无需交换", font=FONT, font_size=32, color=WHITE)
                 keep_text.move_to(UP * 1.72)
-                self.play(Transform(comparison_text, keep_text), run_time=0.28 if fast else 0.42)
+                self.play(Transform(comparison_text, keep_text), run_time=0.5)
 
-            self.play(mark_sorted(cells[i]), run_time=0.32 if fast else 0.45)
+            self.play(mark_sorted(cells[i]), run_time=0.45)
             sorted_region = VGroup(*cells[:i + 1])
             new_sorted_label = Text("已排序区域", font=FONT, font_size=24, color="#86efac")
             new_sorted_label.next_to(sorted_region, UP, buff=0.18)
             if sorted_label is None:
                 sorted_label = new_sorted_label
-                self.play(FadeIn(sorted_label, shift=DOWN * 0.1), run_time=0.25 if fast else 0.35)
+                self.play(FadeIn(sorted_label, shift=DOWN * 0.1), run_time=0.35)
             else:
-                self.play(Transform(sorted_label, new_sorted_label), run_time=0.25 if fast else 0.35)
+                self.play(Transform(sorted_label, new_sorted_label), run_time=0.35)
             summary = Text("已排序区向右扩大一格", font=FONT, font_size=28, color=WHITE)
             summary.to_edge(DOWN, buff=0.38)
-            self.play(Transform(status, summary), run_time=0.28 if fast else 0.4)
-            self.wait(0.12 if fast else 0.35)
+            self.play(Transform(status, summary), run_time=0.4)
+            self.wait(0.3)
 
         self.play(mark_sorted(cells[-1]), run_time=0.4)
         final_caption = Text("排序完成：[1, 3, 4, 5, 6]", font=FONT, font_size=34, color="#bbf7d0")

@@ -1,4 +1,4 @@
-import {
+﻿import {
   Code2,
   Pause,
   Play,
@@ -85,7 +85,10 @@ const CODE_LINES = [
   "        if (a[j] > a[j + 1]) {",
   "            swap(a[j], a[j + 1]);",
   "            changed = true;",
+  "        }",
+  "    }",
   "    if (!changed) break;",
+  "}",
 ];
 
 const SPEED_OPTIONS = [
@@ -189,7 +192,7 @@ function buildBubbleSteps(initialItems: BubbleItem[]): BubbleStep[] {
       pass: round + 1,
       comparisons,
       swaps,
-      codeLine: changed ? 1 : 7,
+      codeLine: changed ? 1 : 9,
     });
 
     if (!changed) {
@@ -205,7 +208,7 @@ function buildBubbleSteps(initialItems: BubbleItem[]): BubbleStep[] {
     pass: Math.max(1, steps[steps.length - 1]?.pass ?? 1),
     comparisons,
     swaps,
-    codeLine: 7,
+    codeLine: 9,
   });
 
   return steps;

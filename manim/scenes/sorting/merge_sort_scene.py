@@ -114,7 +114,7 @@ class MergeSortVisualization(Scene):
                     FadeIn(connector_group[: len(connector_group) * index // (len(layer_groups) - 1)]),
                     lag_ratio=0.2,
                 ),
-                run_time=0.75,
+                run_time=0.9,
             )
             self.play(FadeIn(labels[min(index - 1, len(labels) - 1)]), run_time=0.25)
 
@@ -229,14 +229,14 @@ class MergeSortVisualization(Scene):
                 write_pointer.animate.move_to(pointer_position(output_positions[write_index])),
                 color_cell(left_cells[i], LEFT_FILL, LEFT_STROKE),
                 Transform(explanation, text),
-                run_time=0.42,
+                run_time=0.6,
             )
             self.play(
                 color_cell(output_cells[write_index], OUTPUT_FILL, OUTPUT_STROKE),
                 self.update_cell_text(output_cells[write_index], value),
-                run_time=0.28,
+                run_time=0.4,
             )
-            self.play(mark_sorted(output_cells[write_index]), reset_cell(left_cells[i]), run_time=0.18)
+            self.play(mark_sorted(output_cells[write_index]), reset_cell(left_cells[i]), run_time=0.22)
             output_values.append(value)
             i += 1
             write_index += 1
@@ -250,14 +250,14 @@ class MergeSortVisualization(Scene):
                 write_pointer.animate.move_to(pointer_position(output_positions[write_index])),
                 color_cell(right_cells[j], RIGHT_FILL, RIGHT_STROKE),
                 Transform(explanation, text),
-                run_time=0.42,
+                run_time=0.55,
             )
             self.play(
                 color_cell(output_cells[write_index], OUTPUT_FILL, OUTPUT_STROKE),
                 self.update_cell_text(output_cells[write_index], value),
-                run_time=0.28,
+                run_time=0.38,
             )
-            self.play(mark_sorted(output_cells[write_index]), reset_cell(right_cells[j]), run_time=0.18)
+            self.play(mark_sorted(output_cells[write_index]), reset_cell(right_cells[j]), run_time=0.22)
             output_values.append(value)
             j += 1
             write_index += 1

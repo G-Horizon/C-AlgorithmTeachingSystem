@@ -1,4 +1,4 @@
-from pathlib import Path
+﻿from pathlib import Path
 import sys
 
 from manim import *
@@ -84,22 +84,19 @@ class BubbleSortVisualization(Scene):
             pass_label = Text(f"第 {pass_number} 轮", font=FONT, font_size=30, color="#bae6fd")
             pass_label.to_edge(LEFT, buff=0.7).to_edge(UP, buff=1.1)
 
-            if pass_index == 0:
-                self.play(Transform(caption, pass_label), run_time=0.45)
-            else:
-                self.play(Transform(caption, pass_label), run_time=0.35)
+            self.play(Transform(caption, pass_label), run_time=0.45)
 
             upper = n - pass_index - 1
             for j in range(upper):
-                fast = pass_index >= 2
-                compare_run_time = 0.25 if fast else 0.45
-                swap_run_time = 0.45 if fast else 0.75
-                wait_time = 0.08 if fast else 0.25
+                # Pacing: ~1100ms per core step (match interactive slow mode)
+                compare_run_time = 0.55
+                swap_run_time = 0.7
+                wait_time = 0.35
 
                 self.play(
                     left_pointer.animate.move_to(bubble_pointer_position(slot_positions[j])),
                     right_pointer.animate.move_to(bubble_pointer_position(slot_positions[j + 1])),
-                    run_time=0.35 if not fast else 0.2,
+                    run_time=0.35,
                 )
 
                 left_value = values[j]
@@ -126,7 +123,7 @@ class BubbleSortVisualization(Scene):
                     self.play(
                         color_cell(cells[j], SWAP_FILL, "#fed7aa"),
                         color_cell(cells[j + 1], SWAP_FILL, "#fed7aa"),
-                        run_time=0.18 if fast else 0.28,
+                        run_time=0.3,
                     )
                     self.play(
                         cells[j].animate(path_arc=-PI / 2).move_to(slot_positions[j + 1]),
@@ -139,7 +136,7 @@ class BubbleSortVisualization(Scene):
                 self.play(
                     reset_cell(cells[j]),
                     reset_cell(cells[j + 1]),
-                    run_time=0.22 if not fast else 0.12,
+                    run_time=0.2,
                 )
 
             sorted_index = n - pass_index - 1
@@ -163,7 +160,7 @@ class BubbleSortVisualization(Scene):
             )
             summary.to_edge(DOWN, buff=0.38)
             self.play(Transform(status, summary), run_time=0.4)
-            self.wait(0.35 if pass_index < 2 else 0.12)
+            self.wait(0.3)
 
         self.play(mark_sorted(cells[0]), run_time=0.4)
         final_caption = Text("排序完成：[1, 2, 4, 5, 8]", font=FONT, font_size=34, color="#bbf7d0")

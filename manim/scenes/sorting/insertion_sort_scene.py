@@ -77,10 +77,9 @@ class InsertionSortVisualization(Scene):
 
         n = len(values)
         for i in range(1, n):
-            fast = i >= 3
             pass_label = Text(f"第 {i} 轮：把 a[{i}] 插入左侧有序区", font=FONT, font_size=28, color="#bae6fd")
             pass_label.to_edge(LEFT, buff=0.7).to_edge(UP, buff=1.1)
-            self.play(Transform(caption, pass_label), run_time=0.35 if fast else 0.45)
+            self.play(Transform(caption, pass_label), run_time=0.45)
 
             key_value = values[i]
             key_cell = cells[i]
@@ -90,13 +89,13 @@ class InsertionSortVisualization(Scene):
                 i_pointer.animate.move_to(pointer_position(slot_positions[i])),
                 j_pointer.animate.move_to(pointer_position(slot_positions[j])),
                 color_cell(key_cell, KEY_FILL, KEY_STROKE),
-                run_time=0.32 if fast else 0.5,
+                run_time=0.5,
             )
-            self.play(key_cell.animate.move_to(slot_positions[i] + UP * 1.05), run_time=0.35 if fast else 0.55)
+            self.play(key_cell.animate.move_to(slot_positions[i] + UP * 1.05), run_time=0.55)
 
             take_text = Text(f"取出 key = {key_value}，当前位置变成空位", font=FONT, font_size=32, color=WHITE)
             take_text.move_to(UP * 1.72)
-            self.play(Transform(comparison_text, take_text), run_time=0.3 if fast else 0.45)
+            self.play(Transform(comparison_text, take_text), run_time=0.5)
 
             while j >= 0 and values[j] > key_value:
                 compare_text = Text(
@@ -110,14 +109,14 @@ class InsertionSortVisualization(Scene):
                     j_pointer.animate.move_to(pointer_position(slot_positions[j])),
                     color_cell(cells[j], COMPARE_FILL, "#fde68a"),
                     Transform(comparison_text, compare_text),
-                    run_time=0.22 if fast else 0.38,
+                    run_time=0.55,
                 )
-                self.play(cells[j].animate.move_to(slot_positions[j + 1]), run_time=0.32 if fast else 0.55)
+                self.play(cells[j].animate.move_to(slot_positions[j + 1]), run_time=0.6)
                 values[j + 1] = values[j]
                 cells[j + 1] = cells[j]
                 j -= 1
                 if j >= 0:
-                    self.play(j_pointer.animate.move_to(pointer_position(slot_positions[j])), run_time=0.14 if fast else 0.24)
+                    self.play(j_pointer.animate.move_to(pointer_position(slot_positions[j])), run_time=0.3)
 
             insert_index = j + 1
             if j >= 0:
@@ -130,19 +129,19 @@ class InsertionSortVisualization(Scene):
             else:
                 stop_text = Text("已经到达开头，key 插到最左侧", font=FONT, font_size=32, color=WHITE)
             stop_text.move_to(UP * 1.72)
-            self.play(Transform(comparison_text, stop_text), run_time=0.25 if fast else 0.4)
+            self.play(Transform(comparison_text, stop_text), run_time=0.5)
 
-            self.play(key_cell.animate.move_to(slot_positions[insert_index]), run_time=0.35 if fast else 0.58)
+            self.play(key_cell.animate.move_to(slot_positions[insert_index]), run_time=0.6)
             values[insert_index] = key_value
             cells[insert_index] = key_cell
 
             for index in range(i + 1):
-                self.play(mark_sorted(cells[index]), run_time=0.08 if fast else 0.12)
+                self.play(mark_sorted(cells[index]), run_time=0.12)
 
             summary = Text("key 已插回，左侧有序区扩大一格", font=FONT, font_size=28, color=WHITE)
             summary.to_edge(DOWN, buff=0.38)
-            self.play(Transform(status, summary), run_time=0.28 if fast else 0.4)
-            self.wait(0.1 if fast else 0.35)
+            self.play(Transform(status, summary), run_time=0.4)
+            self.wait(0.3)
 
         final_caption = Text("排序完成：[1, 2, 4, 5, 8]", font=FONT, font_size=34, color="#bbf7d0")
         final_caption.next_to(VGroup(*cells), UP, buff=0.5)

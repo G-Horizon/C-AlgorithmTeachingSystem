@@ -1,5 +1,6 @@
 import {
   Activity,
+  ArrowLeft,
   ArrowRight,
   BarChart3,
   BookOpen,
@@ -26,11 +27,26 @@ import {
   Wand2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import Editor from "@monaco-editor/react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Editor, { type OnMount } from "@monaco-editor/react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import { Navigate, NavLink, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { chapters, findProblem, firstLessonPath, type Chapter, type Lesson } from "./data/curriculum";
 import { useAppSettings } from "./ThemeContext";
+import { MarkdownText } from "./MarkdownText";
+import { progressKey } from "./accounts";
+import { useAccountApi } from "./AccountContext";
 import {
   getChapterSummaryQuiz,
   getProblemGuide,
@@ -47,8 +63,8 @@ const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
 const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 const DRAFT_PREFIX = "algorithm-learning:draft:";
 const HISTORY_PREFIX = "algorithm-learning:history:";
-const PROGRESS_KEY = "algorithm-learning:progress:v1";
 const SIDEBAR_COLLAPSED_KEY = "algorithm-learning:sidebar-collapsed:v1";
+const LAST_LESSON_KEY = "algorithm-learning:last-lesson:v1";
 const HISTORY_LIMIT = 8;
 const DASHBOARD_SUBMISSION_LIMIT = 100;
 
@@ -63,6 +79,34 @@ function normalizeApiBaseUrl(value: string | undefined): string {
   return configured.replace(/\/+$/, "");
 }
 
+const LESSON_PATH_PATTERN = /^\/chapters\/[^/]+\/lessons\/[^/]+$/;
+
+function saveLastLessonPath(pathname: string) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage.setItem(LAST_LESSON_KEY, pathname);
+  } catch {
+    // 忽略存储异常
+  }
+}
+
+function lastLessonPathOr(fallback: string): string {
+  if (typeof window === "undefined") {
+    return fallback;
+  }
+  try {
+    const saved = window.localStorage.getItem(LAST_LESSON_KEY);
+    if (saved && LESSON_PATH_PATTERN.test(saved)) {
+      return saved;
+    }
+  } catch {
+    // 忽略存储异常
+  }
+  return fallback;
+}
+
 const DEMO_STUDENT_PROFILES: DemoStudentProfile[] = [
   { id: "lin", name: "林一航", group: "A 组" },
   { id: "momo", name: "莫小满", group: "A 组" },
@@ -75,7 +119,8 @@ const DEMO_STUDENT_PROFILES: DemoStudentProfile[] = [
 function App() {
   const location = useLocation();
   const isLessonRoute = /^\/chapters\/[^/]+\/lessons\/[^/]+$/.test(location.pathname);
-  const learning = useLearningProgress();
+  const { activeAccountId } = useAccountApi();
+  const learning = useLearningProgress(activeAccountId);
   const { settings, updateSettings } = useAppSettings();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => settings.sidebarCollapsed);
   const [lessonSidebarExpanded, setLessonSidebarExpanded] = useState(false);
@@ -99,6 +144,12 @@ function App() {
 
   useEffect(() => {
     setLessonSidebarExpanded(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (LESSON_PATH_PATTERN.test(location.pathname)) {
+      saveLastLessonPath(location.pathname);
+    }
   }, [location.pathname]);
 
   return (
@@ -230,7 +281,7 @@ function App() {
           }
         >
           <Routes>
-            <Route path="/" element={<Navigate to={firstLessonPath} replace />} />
+            <Route path="/" element={<Navigate to={lastLessonPathOr(firstLessonPath)} replace />} />
             <Route path="/generate" element={<GenerateAgentPage />} />
             <Route path="/stats" element={<StatsDashboard />} />
             <Route path="/settings" element={<SettingsPage />} />
@@ -253,7 +304,11 @@ function App() {
                 />
               }
             />
-            <Route path="*" element={<Navigate to={firstLessonPath} replace />} />
+            <Route
+              path="/problems/:problemId/submissions/:submissionId"
+              element={<SubmissionDetailPage />}
+            />
+            <Route path="*" element={<Navigate to={lastLessonPathOr(firstLessonPath)} replace />} />
           </Routes>
         </Suspense>
       </main>
@@ -950,6 +1005,13 @@ function ProblemPage({ progress, onProblemAccepted }: ProblemPageProps) {
   const [history, setHistory] = useState<SubmissionHistoryItem[]>(() =>
     context ? loadSubmissionHistory(context.problem.id) : [],
   );
+  const [resultTab, setResultTab] = useState<"result" | "history">("result");
+  const [activeSubmissionId, setActiveSubmissionId] = useState<string | null>(null);
+  const submitRef = useRef<() => void>(() => {});
+  const codeEditorRef = useRef<MonacoCodeEditor | null>(null);
+  const codeMonacoRef = useRef<MonacoApi | null>(null);
+  const blankDecorationIds = useRef<string[]>([]);
+  const [editorReady, setEditorReady] = useState(false);
 
   useEffect(() => {
     if (!context) {
@@ -961,6 +1023,7 @@ function ProblemPage({ progress, onProblemAccepted }: ProblemPageProps) {
     setHistory(loadSubmissionHistory(context.problem.id));
     setResult(null);
     setError(null);
+    setActiveSubmissionId(null);
 
     let cancelled = false;
     const activeProblemId = context.problem.id;
@@ -1046,12 +1109,55 @@ function ProblemPage({ progress, onProblemAccepted }: ProblemPageProps) {
     saveDraft(context.problem.id, sourceCode);
   }, [context, draftProblemId, sourceCode]);
 
+  useEffect(() => {
+    submitRef.current = () => {
+      void submitCode();
+    };
+  });
+
+  useEffect(() => {
+    const editor = codeEditorRef.current;
+    const monaco = codeMonacoRef.current;
+    if (!editor || !monaco) {
+      return;
+    }
+    const ranges: Array<{
+      startLineNumber: number;
+      startColumn: number;
+      endLineNumber: number;
+      endColumn: number;
+    }> = [];
+    sourceCode.split("\n").forEach((line, index) => {
+      let cursor = line.indexOf("____");
+      while (cursor !== -1) {
+        ranges.push({
+          startLineNumber: index + 1,
+          startColumn: cursor + 1,
+          endLineNumber: index + 1,
+          endColumn: cursor + 5,
+        });
+        cursor = line.indexOf("____", cursor + 4);
+      }
+    });
+    blankDecorationIds.current = editor.deltaDecorations(
+      blankDecorationIds.current,
+      ranges.map((range) => ({
+        range,
+        options: {
+          inlineClassName: "blank-token",
+          className: "blank-line",
+        },
+      })),
+    );
+  }, [sourceCode, editorReady]);
+
   if (!context) {
     return <Navigate to={firstLessonPath} replace />;
   }
 
   const { chapter, lesson, problem } = context;
   const problemGuide = getProblemGuide(problem.id);
+  const difficultyClass = problem.difficulty === "入门" ? "easy" : problem.difficulty === "基础" ? "medium" : "hard";
   const passedCases = result?.cases.filter((caseResult) => caseResult.status === "Accepted").length ?? 0;
 
   function resetCode() {
@@ -1061,6 +1167,11 @@ function ProblemPage({ progress, onProblemAccepted }: ProblemPageProps) {
   }
 
   async function submitCode() {
+    if (sourceCode.includes("____")) {
+      setError("还有 ____ 填空未完成，请先把所有下划线替换成正确的代码。");
+      setResultTab("result");
+      return;
+    }
     setSubmitting(true);
     setError(null);
     setResult(null);
@@ -1083,8 +1194,10 @@ function ProblemPage({ progress, onProblemAccepted }: ProblemPageProps) {
 
       const judged = payload as SubmissionResult;
       setResult(judged);
+      setResultTab("result");
+      const record = createHistoryItem(judged, sourceCode);
+      setActiveSubmissionId(record.id);
       setHistory((current) => {
-        const record = createHistoryItem(judged, sourceCode);
         const next = [record, ...current].slice(0, HISTORY_LIMIT);
         saveSubmissionHistory(problem.id, next);
         return next;
@@ -1094,10 +1207,20 @@ function ProblemPage({ progress, onProblemAccepted }: ProblemPageProps) {
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "提交失败，请确认后端服务已启动。");
+      setResultTab("result");
     } finally {
       setSubmitting(false);
     }
   }
+
+  const handleEditorMount: OnMount = (editor, monaco) => {
+    codeEditorRef.current = editor;
+    codeMonacoRef.current = monaco;
+    setEditorReady(true);
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+      submitRef.current();
+    });
+  };
 
   return (
     <div className="problem-layout">
@@ -1107,8 +1230,11 @@ function ProblemPage({ progress, onProblemAccepted }: ProblemPageProps) {
             <p className="eyebrow">
               {chapter.title} / {lesson.title}
             </p>
-            <h2>{problem.title}</h2>
-            <p>{problem.focus}</p>
+            <h2>
+              {problem.title}
+              <span className={`difficulty-badge difficulty-${difficultyClass}`}>{problem.difficulty}</span>
+            </h2>
+            <p className="problem-focus">{problem.focus}</p>
           </div>
           <div className="lesson-heading-actions">
             {progress.acceptedProblems[problem.id] && (
@@ -1131,22 +1257,31 @@ function ProblemPage({ progress, onProblemAccepted }: ProblemPageProps) {
               <strong>C++17 · 自动保存</strong>
             </div>
             <div className="toolbar-actions">
-              <button type="button" onClick={resetCode}>
+              <button type="button" className="secondary-button" onClick={resetCode}>
                 <RotateCcw size={16} />
                 重置
               </button>
+              <span className="toolbar-divider" aria-hidden="true" />
+              <span className="submit-shortcut">Ctrl + Enter 提交</span>
               <button type="button" className="primary-button" onClick={submitCode} disabled={submitting}>
                 <Send size={16} />
                 {submitting ? "提交中" : "提交"}
               </button>
             </div>
           </div>
+          {sourceCode.includes("____") && (
+            <div className="blank-hint">
+              <Sparkles size={14} />
+              本题是填空练习：把下划线 ____ 替换成正确的代码后提交。
+            </div>
+          )}
           <div className="monaco-host">
             <Editor
               height="560px"
               language="cpp"
               theme={settings.theme === "dark" ? "bubble-dark" : "bubble-light"}
               value={sourceCode}
+              onMount={handleEditorMount}
               loading={<div className="editor-loading">编辑器加载中...</div>}
               options={{
                 automaticLayout: true,
@@ -1164,111 +1299,396 @@ function ProblemPage({ progress, onProblemAccepted }: ProblemPageProps) {
           </div>
         </div>
 
-        {problemGuide && <ProblemGuidePanel guide={problemGuide} problemId={problem.id} />}
       </section>
 
-      <aside className="result-panel">
-        <div className="section-title">
-          <ListChecks size={18} />
-          <h3>判题结果</h3>
+      <aside className="problem-side">
+        {problemGuide && <ProblemGuidePanel guide={problemGuide} problemId={problem.id} />}
+
+        <div className="result-panel">
+        <div className="result-tabs" role="tablist" aria-label="练习反馈">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={resultTab === "result"}
+            className={`result-tab ${resultTab === "result" ? "active" : ""}`}
+            onClick={() => setResultTab("result")}
+          >
+            <ListChecks size={16} />
+            判题结果
+            {result ? <span className="result-tab-dot" aria-hidden="true" /> : null}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={resultTab === "history"}
+            className={`result-tab ${resultTab === "history" ? "active" : ""}`}
+            onClick={() => setResultTab("history")}
+          >
+            <Timer size={16} />
+            提交记录
+            <span className="result-tab-count">{history.length}</span>
+          </button>
         </div>
 
-        {judgeInfo && (
-          <div className="judge-info-box">
-            <strong>{judgeInfo.display_name}</strong>
-            <span>{judgeInfo.isolation}</span>
-          </div>
-        )}
+        {resultTab === "result" ? (
+          <div className="result-tab-content" role="tabpanel">
+            {judgeInfo && (
+              <div className="judge-info-box">
+                <strong>{judgeInfo.display_name}</strong>
+                <span>{judgeInfo.isolation}</span>
+              </div>
+            )}
 
-        <div className={`problem-progress-note ${progress.acceptedProblems[problem.id] ? "accepted" : ""}`}>
-          <CheckCircle2 size={18} />
-          <span>
-            {progress.acceptedProblems[problem.id]
-              ? "本题已计入学习进度。"
-              : "获得一次 Accepted 后，本题会自动点亮。"}
-          </span>
-        </div>
-
-        {error && <div className="error-box">{error}</div>}
-
-        {!error && !result && (
-          <div className="empty-result">
-            <CircleDot size={18} />
-            <p>后端默认地址：{API_BASE_URL}。提交后会保存记录并显示测试点反馈。</p>
-          </div>
-        )}
-
-        {result && (
-          <div className="submission-result">
-            <div className={`status-banner ${statusClass(result.status)}`}>
-              <strong>{result.status}</strong>
+            <div className={`problem-progress-note ${progress.acceptedProblems[problem.id] ? "accepted" : ""}`}>
+              <CheckCircle2 size={18} />
               <span>
-                {passedCases}/{result.cases.length} 个测试点通过
+                {progress.acceptedProblems[problem.id]
+                  ? "本题已计入学习进度。"
+                  : "获得一次 Accepted 后，本题会自动点亮。"}
               </span>
             </div>
 
-            {result.compile_output && <pre className="judge-output">{result.compile_output}</pre>}
-            {result.message && <p className="judge-message">{result.message}</p>}
+            {error && <div className="error-box">{error}</div>}
 
-            <div className="case-list">
-              {result.cases.map((caseResult) => (
-                <article className="case-card" key={caseResult.index}>
-                  <div className="case-card-header">
-                    <strong>测试点 {caseResult.index}</strong>
-                    <span className={statusClass(caseResult.status)}>{caseResult.status}</span>
-                  </div>
-                  <p className="case-meta">
-                    {caseResult.hidden ? "隐藏测试点" : "样例/公开测试点"}
-                    {caseResult.run_time_ms != null ? ` · ${caseResult.run_time_ms} ms` : ""}
-                  </p>
-                  {!caseResult.hidden && (
-                    <div className="case-io-grid">
-                      <CaseOutput label="输入" value={caseResult.input} />
-                      <CaseOutput label="期望输出" value={caseResult.expected_output} />
-                      <CaseOutput label="你的输出" value={caseResult.actual_output} />
-                    </div>
-                  )}
-                  {caseResult.message && <p className="judge-message">{caseResult.message}</p>}
-                </article>
-              ))}
+            {!error && !result && (
+              <div className="empty-result">
+                <CircleDot size={18} />
+                <p>后端默认地址：{API_BASE_URL}。提交后会保存记录并显示测试点反馈。</p>
+              </div>
+            )}
+
+            {result && (
+              <div className="submission-result">
+                <div className={`status-banner ${statusClass(result.status)}`}>
+                  <strong>{result.status}</strong>
+                  <span>
+                    {passedCases}/{result.cases.length} 个测试点通过
+                  </span>
+                </div>
+
+                {result.compile_output && <pre className="judge-output">{result.compile_output}</pre>}
+                {result.message && <p className="judge-message">{result.message}</p>}
+
+                <ResultCaseBlocks
+                  result={result}
+                  submissionId={activeSubmissionId}
+                  problemId={problem.id}
+                />
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="history-tab-content" role="tabpanel">
+            <div className="section-title">
+              <Timer size={18} />
+              <h3>最近提交</h3>
+              {history.length > 0 && <span className="history-count">{history.length}</span>}
             </div>
+
+            {history.length === 0 ? (
+              <p className="muted-text">本题还没有提交记录。</p>
+            ) : (
+              <div className="history-blocks">
+                {history.map((item) => (
+                  <HistoryBlock key={item.id} item={item} problemId={problem.id} />
+                ))}
+              </div>
+            )}
           </div>
         )}
+        </div>
+      </aside>
+    </div>
+  );
+}
 
-        <section className="history-section" aria-label="提交记录">
-          <div className="section-title">
-            <Timer size={18} />
-            <h3>最近提交</h3>
-          </div>
+type SubmissionCase = SubmissionResult["cases"][number];
+type MonacoCodeEditor = Parameters<OnMount>[0];
+type MonacoApi = Parameters<OnMount>[1];
 
-          {history.length === 0 ? (
-            <p className="muted-text">本题还没有提交记录。</p>
+function ResultCaseBlocks({
+  result,
+  submissionId,
+  problemId,
+}: {
+  result: SubmissionResult;
+  submissionId: string | null;
+  problemId: string;
+}) {
+  return (
+    <div className="result-case-blocks" aria-label="测试点结果">
+      {result.cases.map((caseResult) => (
+        <ResultCaseBlock
+          key={caseResult.index}
+          caseResult={caseResult}
+          submissionId={submissionId}
+          problemId={problemId}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ResultCaseBlock({
+  caseResult,
+  submissionId,
+  problemId,
+}: {
+  caseResult: SubmissionCase;
+  submissionId: string | null;
+  problemId: string;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const detailUrl = submissionId ? `/problems/${problemId}/submissions/${submissionId}` : null;
+  const glyph = <span className="result-case-glyph">{caseResult.index}</span>;
+  const label = `测试点 ${caseResult.index}：${caseResult.status}`;
+  const block = detailUrl ? (
+    <NavLink
+      className={`result-case-block ${statusClass(caseResult.status)}`}
+      to={detailUrl}
+      aria-label={`${label}，点击查看详情`}
+    >
+      {glyph}
+    </NavLink>
+  ) : (
+    <span className={`result-case-block ${statusClass(caseResult.status)}`} aria-label={label}>
+      {glyph}
+    </span>
+  );
+
+  const showTooltip = () => {
+    const el = wrapRef.current;
+    if (el) {
+      setAnchorRect(el.getBoundingClientRect());
+      setHovered(true);
+    }
+  };
+
+  return (
+    <div
+      ref={wrapRef}
+      className="result-case-block-wrap"
+      onMouseEnter={showTooltip}
+      onMouseLeave={() => setHovered(false)}
+    >
+      {block}
+      {hovered && anchorRect && (
+        <FloatingTooltip anchor={anchorRect}>
+          <strong>
+            测试点 {caseResult.index} · {caseResult.status}
+          </strong>
+          {caseResult.hidden ? (
+            <span>隐藏测试点</span>
           ) : (
-            <div className="history-list">
-              {history.map((item) => (
-                <button
-                  type="button"
-                  className={`history-card ${statusClass(item.status)}`}
-                  key={item.id}
-                  onClick={() => {
-                    setSourceCode(item.sourceCode);
-                    setResult(item.result);
-                    setError(null);
-                  }}
-                >
-                  <span>
-                    <strong>{item.status}</strong>
-                    <small>{formatTime(item.submittedAt)}</small>
-                  </span>
-                  <span>
-                    {item.passedCases}/{item.totalCases}
-                  </span>
-                </button>
-              ))}
+            <>
+              <span>输入：{caseResult.input ?? "—"}</span>
+              <span>期望：{caseResult.expected_output ?? "—"}</span>
+              <span>你的：{caseResult.actual_output ?? "—"}</span>
+            </>
+          )}
+          {caseResult.run_time_ms != null && <span>用时 {caseResult.run_time_ms} ms</span>}
+          {caseResult.message && <span>{caseResult.message}</span>}
+        </FloatingTooltip>
+      )}
+    </div>
+  );
+}
+
+function FloatingTooltip({ anchor, children }: { anchor: DOMRect; children: ReactNode }) {
+  const tipRef = useRef<HTMLDivElement | null>(null);
+  const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden" });
+
+  useLayoutEffect(() => {
+    const el = tipRef.current;
+    if (!el) {
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const margin = 8;
+    let left = anchor.left + anchor.width / 2 - rect.width / 2;
+    let top = anchor.top - rect.height - margin;
+    left = Math.max(margin, Math.min(left, viewportWidth - rect.width - margin));
+    if (top < margin) {
+      top = anchor.bottom + margin;
+    }
+    top = Math.max(margin, Math.min(top, viewportHeight - rect.height - margin));
+    setStyle({ left, top });
+  }, [anchor]);
+
+  return createPortal(
+    <div ref={tipRef} className="floating-tooltip" style={style} role="tooltip">
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+function HistoryBlock({ item, problemId }: { item: SubmissionHistoryItem; problemId: string }) {
+  const [hovered, setHovered] = useState(false);
+  const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const accepted = item.status === "Accepted";
+
+  const showTooltip = () => {
+    const el = wrapRef.current;
+    if (el) {
+      setAnchorRect(el.getBoundingClientRect());
+      setHovered(true);
+    }
+  };
+
+  return (
+    <div
+      ref={wrapRef}
+      className="history-block-wrap"
+      onMouseEnter={showTooltip}
+      onMouseLeave={() => setHovered(false)}
+    >
+      <NavLink
+        className={`history-block ${statusClass(item.status)}`}
+        to={`/problems/${problemId}/submissions/${item.id}`}
+        aria-label={`${item.status}，${formatDateTime(item.submittedAt)}，通过 ${item.passedCases}/${item.totalCases} 个测试点`}
+      >
+        <span className="history-block-glyph" aria-hidden="true">
+          {accepted ? "✓" : "✕"}
+        </span>
+      </NavLink>
+      {hovered && anchorRect && (
+        <FloatingTooltip anchor={anchorRect}>
+          <strong>{item.status}</strong>
+          <span>{formatDateTime(item.submittedAt)}</span>
+          <span>正确 {item.passedCases}/{item.totalCases} 个测试点</span>
+        </FloatingTooltip>
+      )}
+    </div>
+  );
+}
+
+function TestCaseCards({ result }: { result: SubmissionResult }) {
+  return (
+    <div className="case-list">
+      {result.cases.map((caseResult) => (
+        <article className="case-card" key={caseResult.index}>
+          <div className="case-card-header">
+            <strong>测试点 {caseResult.index}</strong>
+            <span className={statusClass(caseResult.status)}>{caseResult.status}</span>
+          </div>
+          <p className="case-meta">
+            {caseResult.hidden ? "隐藏测试点" : "样例/公开测试点"}
+            {caseResult.run_time_ms != null ? ` · ${caseResult.run_time_ms} ms` : ""}
+          </p>
+          {!caseResult.hidden && (
+            <div className="case-io-grid">
+              <CaseOutput label="输入" value={caseResult.input} />
+              <CaseOutput label="期望输出" value={caseResult.expected_output} />
+              <CaseOutput label="你的输出" value={caseResult.actual_output} />
             </div>
           )}
-        </section>
-      </aside>
+          {caseResult.message && <p className="judge-message">{caseResult.message}</p>}
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function SubmissionDetailPage() {
+  const { settings } = useAppSettings();
+  const { problemId = "", submissionId = "" } = useParams();
+  const context = useMemo(() => findProblem(problemId), [problemId]);
+  const [item, setItem] = useState<SubmissionHistoryItem | null>(null);
+
+  useEffect(() => {
+    if (!context) {
+      setItem(null);
+      return;
+    }
+    const found = loadSubmissionHistory(context.problem.id).find((entry) => entry.id === submissionId) ?? null;
+    setItem(found);
+  }, [context, submissionId]);
+
+  if (!context) {
+    return <Navigate to={firstLessonPath} replace />;
+  }
+
+  const { chapter, lesson, problem } = context;
+
+  return (
+    <div className="submission-detail">
+      <div className="lesson-heading">
+        <div>
+          <p className="eyebrow">
+            {chapter.title} / {lesson.title}
+          </p>
+          <h2>提交详情</h2>
+          <p className="problem-focus">{problem.title}</p>
+        </div>
+        <div className="lesson-heading-actions">
+          <NavLink className="inline-link" to={`/problems/${problem.id}`}>
+            <ArrowLeft size={16} />
+            返回题目
+          </NavLink>
+        </div>
+      </div>
+
+      {!item ? (
+        <div className="empty-result">
+          <CircleDot size={18} />
+          <p>没有找到这条提交记录，可能已被清除。</p>
+        </div>
+      ) : (
+        <div className="submission-detail-grid">
+          <section className="submission-detail-main">
+            <div className={`status-banner ${statusClass(item.status)}`}>
+              <strong>{item.status}</strong>
+              <span>
+                {item.passedCases}/{item.totalCases} 个测试点通过
+              </span>
+            </div>
+
+            <div className="submission-meta">
+              <span>提交时间：{formatDateTime(item.submittedAt)}</span>
+              <span>通过 {item.passedCases}/{item.totalCases} 个测试点</span>
+            </div>
+
+            {item.result.compile_output && <pre className="judge-output">{item.result.compile_output}</pre>}
+            {item.result.message && <p className="judge-message">{item.result.message}</p>}
+
+            <TestCaseCards result={item.result} />
+          </section>
+
+          <aside className="submission-detail-code">
+            <div className="section-title">
+              <Code2 size={18} />
+              <h3>提交代码</h3>
+            </div>
+            <div className="monaco-host">
+              <Editor
+                height="480px"
+                language="cpp"
+                theme={settings.theme === "dark" ? "bubble-dark" : "bubble-light"}
+                value={item.sourceCode}
+                loading={<div className="editor-loading">加载代码中...</div>}
+                options={{
+                  automaticLayout: true,
+                  fontFamily: 'Consolas, "Cascadia Code", monospace',
+                  fontSize: 14,
+                  insertSpaces: true,
+                  lineNumbers: "on",
+                  minimap: { enabled: false },
+                  readOnly: true,
+                  scrollBeyondLastLine: false,
+                  tabSize: 4,
+                  wordWrap: "on",
+                }}
+              />
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }
@@ -1293,7 +1713,7 @@ function ProblemGuidePanel({ guide, problemId }: { guide: ProblemGuide; problemI
         {shownHints.map((hint, index) => (
           <div className="guide-hint" key={hint}>
             <span>{index + 1}</span>
-            <p>{hint}</p>
+            <MarkdownText>{hint}</MarkdownText>
           </div>
         ))}
       </div>
@@ -1313,7 +1733,9 @@ function ProblemGuidePanel({ guide, problemId }: { guide: ProblemGuide; problemI
         <summary>题解要点</summary>
         <ol>
           {guide.solution.map((item) => (
-            <li key={item}>{item}</li>
+            <li key={item}>
+              <MarkdownText>{item}</MarkdownText>
+            </li>
           ))}
         </ol>
       </details>
@@ -1322,7 +1744,9 @@ function ProblemGuidePanel({ guide, problemId }: { guide: ProblemGuide; problemI
         <summary>常见坑</summary>
         <ul>
           {guide.pitfalls.map((item) => (
-            <li key={item}>{item}</li>
+            <li key={item}>
+              <MarkdownText>{item}</MarkdownText>
+            </li>
           ))}
         </ul>
       </details>
@@ -2139,12 +2563,16 @@ function statusClass(status: string) {
   return status.toLowerCase().replace(/\s+/g, "-");
 }
 
-function useLearningProgress() {
-  const [progress, setProgress] = useState<LearningProgress>(() => loadLearningProgress());
+function useLearningProgress(accountId: string) {
+  const [progress, setProgress] = useState<LearningProgress>(() => loadLearningProgress(accountId));
 
   useEffect(() => {
-    saveLearningProgress(progress);
-  }, [progress]);
+    setProgress(loadLearningProgress(accountId));
+  }, [accountId]);
+
+  useEffect(() => {
+    saveLearningProgress(accountId, progress);
+  }, [accountId, progress]);
 
   const setLessonComplete = useCallback((lessonId: string, complete: boolean) => {
     setProgress((current) => {
@@ -2193,25 +2621,25 @@ function createEmptyProgress(): LearningProgress {
   };
 }
 
-function loadLearningProgress(): LearningProgress {
-  if (typeof window === "undefined") {
+function loadLearningProgress(accountId: string): LearningProgress {
+  if (typeof window === "undefined" || !accountId) {
     return createEmptyProgress();
   }
 
   try {
-    const raw = window.localStorage.getItem(PROGRESS_KEY);
+    const raw = window.localStorage.getItem(progressKey(accountId));
     return raw ? normalizeLearningProgress(JSON.parse(raw) as unknown) : createEmptyProgress();
   } catch {
     return createEmptyProgress();
   }
 }
 
-function saveLearningProgress(progress: LearningProgress) {
-  if (typeof window === "undefined") {
+function saveLearningProgress(accountId: string, progress: LearningProgress) {
+  if (typeof window === "undefined" || !accountId) {
     return;
   }
 
-  window.localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+  window.localStorage.setItem(progressKey(accountId), JSON.stringify(progress));
 }
 
 function loadSidebarCollapsed() {

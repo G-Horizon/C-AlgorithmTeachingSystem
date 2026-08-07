@@ -1,5 +1,19 @@
-import { Gauge, Moon, PanelLeftClose, PanelLeftOpen, PlayCircle, Settings, Sun } from "lucide-react";
+import { useState } from "react";
+import {
+  Gauge,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pencil,
+  PlayCircle,
+  Settings,
+  Sun,
+  Trash2,
+  UserPlus,
+  UserRound,
+} from "lucide-react";
 import { useAppSettings, type AppTheme, type DemoSpeed } from "./ThemeContext";
+import { useAccountApi } from "./AccountContext";
 
 const themeOptions: Array<{ value: AppTheme; label: string; description: string }> = [
   { value: "light", label: "亮色主题", description: "适合白天阅读和课堂投屏。" },
@@ -11,6 +25,131 @@ const speedOptions: Array<{ value: DemoSpeed; label: string }> = [
   { value: "normal", label: "标准" },
   { value: "fast", label: "快速" },
 ];
+
+function AccountSettingsCard() {
+  const {
+    accounts,
+    activeAccountId,
+    createAccount,
+    switchAccount,
+    renameAccount,
+    removeAccount,
+  } = useAccountApi();
+  const [newName, setNewName] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState("");
+
+  return (
+    <section className="settings-card" aria-labelledby="settings-account-title">
+      <div className="settings-card-title">
+        <UserRound size={20} />
+        <div>
+          <h3 id="settings-account-title">账号与进度</h3>
+          <p>不同账号的学习进度互不干扰，保存在这台设备上。</p>
+        </div>
+      </div>
+
+      <div className="account-list">
+        {accounts.map((account) => (
+          <div
+            className={`account-row ${account.id === activeAccountId ? "active" : ""}`}
+            key={account.id}
+          >
+            {editingId === account.id ? (
+              <>
+                <input
+                  className="account-name-input"
+                  value={editingName}
+                  aria-label="账号名称"
+                  onChange={(event) => setEditingName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      renameAccount(account.id, editingName);
+                      setEditingId(null);
+                    }
+                    if (event.key === "Escape") {
+                      setEditingId(null);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="account-mini-button"
+                  onClick={() => {
+                    renameAccount(account.id, editingName);
+                    setEditingId(null);
+                  }}
+                >
+                  保存
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="account-pick"
+                  onClick={() => switchAccount(account.id)}
+                >
+                  <span className="account-avatar">{account.name.slice(0, 1)}</span>
+                  <span className="account-pick-text">
+                    <strong>{account.name}</strong>
+                    <small>{account.id === activeAccountId ? "当前账号" : "点击切换"}</small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="account-mini-button"
+                  aria-label="重命名账号"
+                  onClick={() => {
+                    setEditingId(account.id);
+                    setEditingName(account.name);
+                  }}
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="account-mini-button danger"
+                  aria-label="删除账号"
+                  onClick={() => removeAccount(account.id)}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <div className="account-create">
+        <input
+          className="account-name-input"
+          placeholder="新账号名称"
+          value={newName}
+          aria-label="新账号名称"
+          onChange={(event) => setNewName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              createAccount(newName);
+              setNewName("");
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="settings-account-create"
+          onClick={() => {
+            createAccount(newName);
+            setNewName("");
+          }}
+        >
+          <UserPlus size={16} />
+          新建账号
+        </button>
+      </div>
+    </section>
+  );
+}
 
 export default function SettingsPage() {
   const { settings, updateSettings } = useAppSettings();
@@ -122,6 +261,8 @@ export default function SettingsPage() {
             </span>
           </button>
         </section>
+
+        <AccountSettingsCard />
       </div>
     </section>
   );

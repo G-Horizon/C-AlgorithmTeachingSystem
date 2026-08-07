@@ -123,14 +123,14 @@ class QuickSortVisualization(Scene):
                 j_pointer.animate.move_to(pointer_position(slot_positions[scan])),
                 color_cell(cells[scan], COMPARE_FILL, "#fde68a"),
                 Transform(explanation, text),
-                run_time=0.5,
+                run_time=0.65,
             )
 
             if is_small:
                 boundary += 1
                 self.play(
                     i_pointer.animate.move_to(pointer_position(slot_positions[boundary])),
-                    run_time=0.25,
+                    run_time=0.35,
                 )
                 if boundary != scan:
                     swap_text = Text(
@@ -144,13 +144,13 @@ class QuickSortVisualization(Scene):
                         Transform(explanation, swap_text),
                         color_cell(cells[boundary], SWAP_FILL, "#fed7aa"),
                         color_cell(cells[scan], SWAP_FILL, "#fed7aa"),
-                        run_time=0.26,
+                        run_time=0.3,
                     )
-                    self.swap_cells(cells, values, boundary, scan, slot_positions, run_time=0.58)
+                    self.swap_cells(cells, values, boundary, scan, slot_positions, run_time=0.7)
 
-                self.play(color_cell(cells[boundary], LESS_FILL, LESS_STROKE), run_time=0.22)
+                self.play(color_cell(cells[boundary], LESS_FILL, LESS_STROKE), run_time=0.3)
             else:
-                self.play(color_cell(cells[scan], GREATER_FILL, GREATER_STROKE), run_time=0.22)
+                self.play(color_cell(cells[scan], GREATER_FILL, GREATER_STROKE), run_time=0.3)
 
         pivot_target = boundary + 1
         place_text = Text(
@@ -160,19 +160,19 @@ class QuickSortVisualization(Scene):
             color=WHITE,
         )
         place_text.move_to(ORIGIN + DOWN * 0.85)
-        self.play(Transform(explanation, place_text), run_time=0.45)
+        self.play(Transform(explanation, place_text), run_time=0.5)
         self.play(
             color_cell(cells[pivot_target], SWAP_FILL, "#fed7aa"),
             color_cell(cells[pivot_index], PIVOT_FILL, PIVOT_STROKE),
-            run_time=0.28,
+            run_time=0.35,
         )
-        self.swap_cells(cells, values, pivot_target, pivot_index, slot_positions, run_time=0.68)
-        self.play(mark_sorted(cells[pivot_target]), run_time=0.35)
+        self.swap_cells(cells, values, pivot_target, pivot_index, slot_positions, run_time=0.8)
+        self.play(mark_sorted(cells[pivot_target]), run_time=0.4)
 
         for index in range(pivot_target):
-            self.play(color_cell(cells[index], LESS_FILL, LESS_STROKE), run_time=0.08)
+            self.play(color_cell(cells[index], LESS_FILL, LESS_STROKE), run_time=0.18)
         for index in range(pivot_target + 1, len(cells)):
-            self.play(color_cell(cells[index], GREATER_FILL, GREATER_STROKE), run_time=0.08)
+            self.play(color_cell(cells[index], GREATER_FILL, GREATER_STROKE), run_time=0.18)
 
         final_text = Text("分区完成：左边 <= 4，右边 > 4；接下来递归处理两侧", font=FONT, font_size=32, color="#bbf7d0")
         final_text.move_to(ORIGIN + DOWN * 0.85)

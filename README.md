@@ -159,6 +159,31 @@ powershell.exe -ExecutionPolicy Bypass -File scripts/student_start.ps1 -Frontend
 判题能力：http://127.0.0.1:8000/api/judge
 ```
 
+### 通过内网穿透（Cloudflare Tunnel）远程访问（可选）
+
+本地服务跑起来后，可以用 Cloudflare Quick Tunnel 把前端和后端暴露到公网，方便用手机或校园网外的设备演示。Quick Tunnel 免费、无需账号，但 URL 是随机域名、**每次重启都会变化**，且无可用性保证，仅适合演示。
+
+一键启动隧道（前端 5173 + 后端 8000）：
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File scripts/start_tunnels.ps1
+```
+
+启动后从 `logs/tunnel-frontend.log` 与 `logs/tunnel-backend.log` 中读取最新的 `https://<xxx>.trycloudflare.com` 地址。当前运行的示例（重启后会变化，仅作格式参考）：
+
+```text
+学生端（前端隧道）：https://sing-img-erik-hint.trycloudflare.com
+后端 API（健康检查）：https://memorabilia-reminder-insider-self.trycloudflare.com/api/health
+```
+
+外部访问要能正常提交判题，前端必须知道后端地址：把后端隧道 URL 写入仓库根目录 `.env.local`，再重启前端 dev server：
+
+```text
+VITE_API_BASE_URL=https://<backend-tunnel>.trycloudflare.com
+```
+
+`frontend/vite.config.ts` 已配置 `allowedHosts: [".trycloudflare.com"]` 并从仓库根目录读取 env，配置后直接可用。
+
 演示前完整检查：
 
 ```powershell
@@ -170,6 +195,9 @@ powershell.exe -ExecutionPolicy Bypass -File scripts/check_demo.ps1 -CleanClone
 - 9 章课程导航、章节进度、继续学习入口与课时完成状态。
 - Manim 动画播放、知识标签、理解路径和 C++ 示例映射。
 - 冒泡排序互动实验（PixiJS）：儿童友好版 V2 提供单条大字提示、可拖元素呼吸光晕、轮次圆点进度、错误引导高亮与完成庆祝；课时默认先播放同一组数据的视频演示，再无缝交接到手动操作，支持跳过演示、再看视频和独立视频兜底；拖拽数字、分步执行、自动演示与当前代码行同步。
+- 选择排序互动实验（PixiJS）：与冒泡排序共用同一套课时流程（视频 → 交接 → 手动操作 → C++ 思路复述），支持扫描最小值、就位拖拽、无需交换时的纠错回弹、自动演示、分步执行与当前代码行同步。
+- 课时内“学习路径”缩略图切换器：演示与互动 → 讲义与代码 → 章节练习 → 收束小测 → 下一课；已通关部分显示绿色对勾并可回看，后续部分按通关进度逐步解锁。
+- 全局亮色 / 暗色主题与 `/settings` 设置页：主题、默认演示速度、视频自动播放与侧栏展开状态持久化到 `localStorage`，Monaco 编辑器随应用主题同步切换。
 - 动画生成控制台（`/generate`）：选择“教研提需 / 习题求解”模式，Agent 按 Skill 五步流程逐步执行并实时展示思考摘要，输出标准事件契约 `{ step, status, summary }`，为 OpenCode 真实接入预留接口。
 - Monaco C++17 编辑器、草稿自动保存与一键提交。
 - 公开测试点输入输出对比、Accepted / Wrong Answer / Compile Error 等状态。
@@ -215,7 +243,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check_demo.ps1 -
 - 当前默认 `JUDGE_ADAPTER=local-process` 仅用于本地 MVP 演示；正式部署应启用 Docker 沙箱或外部 OJ Adapter。
 - 教师看板当前基于提交记录与演示学生标记聚合；下一阶段将接入真实账号、班级与时间范围筛选。
 - 搜索与回溯 10 个课时、贪心 10 个课时、分治 8 个课时、BFS 9 个课时与动态规划 12 个课时均已完成动画接入。
-- 当前课堂试点以冒泡排序互动实验为样板，扩展其他排序课时；执行计划见 [课堂互动试用版一周排期](docs/课堂互动试用版一周排期.md)。
+- 课堂试点以冒泡 / 选择排序互动实验为样板，继续扩展其他排序课时；执行计划见 [课堂互动试用版一周排期](docs/课堂互动试用版一周排期.md)。
 - 后续重点是行为埋点、个性化复习路径、容器化部署与真实课堂试点评估。
 
 ## 参赛项目的一句话价值

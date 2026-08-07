@@ -812,11 +812,18 @@ h1 {
 }
 
 .lesson-focus-picker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  max-height: min(420px, 70vh);
+  overflow: auto;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--paper);
-  box-shadow: 0 14px 30px rgba(24, 32, 47, 0.1);
+  box-shadow: 0 14px 30px rgba(24, 32, 47, 0.18);
 }
 
 .lesson-focus-picker-head {
@@ -1745,7 +1752,7 @@ h1 {
 
 .problem-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) 380px;
   gap: 22px;
   align-items: start;
 }
@@ -5768,4 +5775,559 @@ h1 {
 [data-theme="dark"] .lesson-next-card {
   background: linear-gradient(135deg, #12281c, #142238);
   border-color: #2f7a45;
+}
+
+
+/* ---- Problem page: hierarchy, button grouping, feedback tabs ---- */
+.problem-focus {
+  margin-bottom: 0;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.difficulty-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  vertical-align: middle;
+}
+
+.difficulty-badge.difficulty-easy {
+  background: #eef7f1;
+  color: #12664d;
+}
+
+.difficulty-badge.difficulty-medium {
+  background: #fff7e4;
+  color: #7a430b;
+}
+
+.difficulty-badge.difficulty-hard {
+  background: #fff1f2;
+  color: #9f1239;
+}
+
+.editor-toolbar .secondary-button {
+  border-color: #4d5d77;
+  background: #202b3d;
+  color: #e9eef8;
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 22px;
+  background: #33415a;
+}
+
+.submit-shortcut {
+  color: #8fa3c4;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.result-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+.result-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.result-tab.active {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgba(24, 32, 47, 0.14);
+}
+
+.result-tab-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e4eaf5;
+  color: #526075;
+  font-size: 12px;
+}
+
+.result-tab.active .result-tab-count {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.result-tab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--green);
+}
+
+.result-tab-content,
+.history-tab-content {
+  display: grid;
+  gap: 14px;
+}
+
+.history-tab-content .section-title {
+  margin-bottom: 0;
+}
+
+[data-theme="dark"] .difficulty-badge.difficulty-easy {
+  background: #123a2c;
+  color: #7fe0b0;
+}
+
+[data-theme="dark"] .difficulty-badge.difficulty-medium {
+  background: #3a2c12;
+  color: #f4c27a;
+}
+
+[data-theme="dark"] .difficulty-badge.difficulty-hard {
+  background: #3a1218;
+  color: #ff9aa6;
+}
+
+[data-theme="dark"] .result-tab-count {
+  background: #23334f;
+  color: #aab8d2;
+}
+
+[data-theme="dark"] .result-tab.active .result-tab-count {
+  background: #1d3a5f;
+  color: #9cd0ff;
+}
+
+[data-theme="dark"] .result-tab.active {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+
+/* ---- Recent submissions: color blocks + hover tooltip + detail page ---- */
+.history-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #e4eaf5;
+  color: #526075;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.history-blocks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 8px;
+}
+
+.history-block-wrap {
+  position: relative;
+}
+
+.history-block {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #ffffff;
+  font-weight: 900;
+  text-decoration: none;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.history-block:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(24, 32, 47, 0.18);
+}
+
+.history-block.accepted {
+  background: #138a63;
+  border-color: #9fdcbe;
+}
+
+.history-block.wrong-answer,
+.history-block.compile-error,
+.history-block.runtime-error,
+.history-block.time-limit-exceeded,
+.history-block.system-error {
+  background: #b23a48;
+  border-color: #f2b8bf;
+}
+
+.history-block-glyph {
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* Submission detail page */
+.submission-detail {
+  display: grid;
+  gap: 20px;
+}
+
+.submission-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 22px;
+  align-items: start;
+}
+
+.submission-detail-main,
+.submission-detail-code {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 18px;
+}
+
+.submission-detail-main {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.submission-detail-code {
+  position: sticky;
+  top: 20px;
+}
+
+.submission-detail-code .section-title {
+  margin-bottom: 12px;
+}
+
+.submission-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 920px) {
+  .submission-detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .submission-detail-code {
+    position: static;
+  }
+}
+
+[data-theme="dark"] .history-count {
+  background: #23334f;
+  color: #aab8d2;
+}
+
+
+/* ---- Judging result: test cases as color blocks (slightly larger than history) ---- */
+.result-case-blocks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  gap: 10px;
+}
+
+.result-case-block-wrap {
+  position: relative;
+}
+
+.result-case-block {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 15px;
+  text-decoration: none;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.result-case-block:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(24, 32, 47, 0.18);
+}
+
+.result-case-block.accepted {
+  background: #138a63;
+  border-color: #9fdcbe;
+}
+
+.result-case-block.wrong-answer,
+.result-case-block.compile-error,
+.result-case-block.runtime-error,
+.result-case-block.time-limit-exceeded,
+.result-case-block.system-error {
+  background: #b23a48;
+  border-color: #f2b8bf;
+}
+
+.result-case-glyph {
+  font-size: 15px;
+  line-height: 1;
+}
+
+
+/* ---- Problem page: right side column (guide + results) ---- */
+.problem-side {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  position: sticky;
+  top: 20px;
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.problem-side .result-panel {
+  position: static;
+  max-height: none;
+  overflow: visible;
+}
+
+.problem-side .problem-guide-panel {
+  margin-top: 0;
+}
+
+/* MarkdownText: neutralise paragraph margins inside guide lists */
+.markdown-text > p:first-child {
+  margin-top: 0;
+}
+
+.markdown-text > p:last-child {
+  margin-bottom: 0;
+}
+
+.guide-hint .markdown-text {
+  min-width: 0;
+}
+
+.guide-details .markdown-text {
+  min-width: 0;
+}
+
+/* KaTeX: follow app dark theme */
+[data-theme="dark"] .katex {
+  color: #e8eefc;
+}
+
+[data-theme="dark"] .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 0;
+}
+
+/* ---- Floating tooltip: rendered in a portal so it never clips ---- */
+.floating-tooltip {
+  position: fixed;
+  z-index: 1000;
+  display: grid;
+  gap: 3px;
+  min-width: 200px;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #18202f;
+  color: #e9eef8;
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.35);
+  pointer-events: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.floating-tooltip strong {
+  font-size: 13px;
+}
+
+[data-theme="dark"] .floating-tooltip {
+  background: #23334f;
+  color: #e8eefc;
+}
+
+
+/* ---- Settings: account management ---- */
+.account-list {
+  display: grid;
+  gap: 8px;
+}
+
+.account-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+.account-row.active {
+  border-color: #8fbba8;
+  background: #eef7f1;
+}
+
+[data-theme="dark"] .account-row.active {
+  border-color: #2f6a52;
+  background: #12352a;
+}
+
+.account-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-avatar {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  flex: none;
+  border-radius: 999px;
+  background: #dbe7f8;
+  color: #1d4ed8;
+  font-weight: 900;
+}
+
+[data-theme="dark"] .account-avatar {
+  background: #1d3a5f;
+  color: #9cd0ff;
+}
+
+.account-pick-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.account-pick-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-pick-text small {
+  color: var(--muted);
+}
+
+.account-name-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.account-mini-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.account-mini-button.danger {
+  color: var(--rose);
+}
+
+.account-create {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.settings-account-create {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #17684e;
+  color: #ffffff;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .account-create {
+    flex-direction: column;
+  }
+}
+
+
+/* ---- Fill-in-the-blank exercises ---- */
+.blank-token {
+  background: #fde68a;
+  color: #92400e;
+  border-radius: 3px;
+  font-weight: 800;
+}
+
+.blank-line {
+  background: rgba(245, 158, 11, 0.12);
+}
+
+[data-theme="dark"] .blank-token {
+  background: #92400e;
+  color: #fde68a;
+}
+
+[data-theme="dark"] .blank-line {
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.blank-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #33415a;
+  background: #3b2a12;
+  color: #fde68a;
+  font-size: 13px;
 }

@@ -4,13 +4,17 @@ import { BrowserRouter } from "react-router-dom";
 import "./monacoSetup";
 import App from "./App";
 import { ThemeProvider } from "./ThemeContext";
+import { AccountProvider } from "./AccountContext";
 import "./styles.css";
+import "katex/dist/katex.min.css";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <BrowserRouter>
       <ThemeProvider>
-        <App />
+        <AccountProvider>
+          <App />
+        </AccountProvider>
       </ThemeProvider>
     </BrowserRouter>
   </React.StrictMode>,
