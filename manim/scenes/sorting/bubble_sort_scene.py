@@ -199,18 +199,25 @@ class BubbleSortVisualization(Scene):
         self.play(final_array.animate.scale(0.78).to_edge(LEFT, buff=0.85), run_time=0.8)
 
         code_title = Text("核心 C++ 代码", font=FONT, font_size=32, color=WHITE)
+        # 行首空格不会被 Manim Text 渲染，缩进通过逐行 shift 实现；
+        # 同时压缩无关空格，让代码在右侧面板内尽量舒展。
         code_lines = [
-            "for (int i = 0; i < n - 1; ++i) {",
-            "    for (int j = 0; j < n - i - 1; ++j) {",
-            "        if (a[j] > a[j + 1]) {",
-            "            swap(a[j], a[j + 1]);",
+            "for (int i=0; i<n-1; ++i) {",
+            "    for (int j=0; j<n-i-1; ++j) {",
+            "        if (a[j] > a[j+1]) {",
+            "            swap(a[j], a[j+1]);",
             "        }",
             "    }",
             "}",
         ]
         code = VGroup(
-            *[Text(line, font=MONO_FONT, font_size=24, color=MUTED) for line in code_lines]
-        ).arrange(DOWN, aligned_edge=LEFT, buff=0.18)
+            *[Text(line.lstrip(), font=MONO_FONT, font_size=24, color=MUTED) for line in code_lines]
+        )
+        code.arrange(DOWN, aligned_edge=LEFT, buff=0.18)
+        for line_obj, line in zip(code, code_lines):
+            indent = len(line) - len(line.lstrip())
+            if indent:
+                line_obj.shift(RIGHT * indent * 0.09)
         code_group = VGroup(code_title, code).arrange(DOWN, aligned_edge=LEFT, buff=0.28)
         code_group.to_edge(RIGHT, buff=0.95).shift(UP * 0.45)
 

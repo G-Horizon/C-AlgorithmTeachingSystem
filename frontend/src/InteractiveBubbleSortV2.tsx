@@ -261,11 +261,13 @@ function drawStage(
   prevPositions: Map<string, { x: number; y: number }>,
   pendingDropPosition: { id: string; x: number; y: number } | null,
   glow: Graphics,
+  isLight: boolean,
 ) {
   const { width, height } = app.screen;
   const layout = getStageLayout(width, height, step.items.length);
+  const stageMaxValue = Math.max(...step.items.map((item) => item.value));
   const positions = step.items.map((item, index) => {
-    const barHeight = 64 + (item.value / 99) * Math.min(176, height - 175);
+    const barHeight = 48 + (item.value / stageMaxValue) * (Math.min(176, height - 175) - 48);
     const x = layout.startX + index * (layout.barWidth + layout.gap);
     const y = layout.floorY - barHeight / 2;
     return { x, y, barHeight };
@@ -307,6 +309,7 @@ function drawStage(
     view.bar.stroke({ color: colors.stroke, width: 3 });
 
     view.valueLabel.text = String(item.value);
+    view.valueLabel.style.fill = isLight ? 0x1d2a3f : 0xffffff;
     view.valueLabel.x = -view.valueLabel.width / 2;
     view.valueLabel.y = -pos.barHeight / 2 - 30;
 
@@ -381,7 +384,7 @@ function drawStage(
         barHeight + 10,
         16,
       );
-      glow.stroke({ color: 0xffffff, width: 3, alpha: glowAlpha });
+      glow.stroke({ color: isLight ? 0x1d4ed8 : 0xffffff, width: 3, alpha: glowAlpha });
     });
   }
 
@@ -550,7 +553,7 @@ export default function InteractiveBubbleSortV2({
 
     const init = async () => {
       await app.init({
-        backgroundColor: 0x0f172a,
+        backgroundColor: settings.theme === "light" ? 0xf8faff : 0x0f172a,
         antialias: true,
         autoDensity: true,
         resolution: Math.min(2, window.devicePixelRatio || 1),
@@ -797,6 +800,8 @@ export default function InteractiveBubbleSortV2({
     if (!app || !stageReady) {
       return;
     }
+    const isLight = settings.theme === "light";
+    app.renderer.background.color = isLight ? 0xf8faff : 0x0f172a;
     drawStage(
       app,
       currentStep,
@@ -808,11 +813,12 @@ export default function InteractiveBubbleSortV2({
       prevPositionsRef.current,
       pendingDropPositionRef.current,
       glowRef.current,
+      isLight,
     );
     if (currentStep.kind === "swap") {
       pendingDropPositionRef.current = null;
     }
-  }, [currentStep, isPlaying, isResolving, feedback, stageReady]);
+  }, [currentStep, isPlaying, isResolving, feedback, stageReady, settings.theme]);
 
   const applyCustomValues = () => {
     const values = customInput
@@ -1012,7 +1018,8 @@ export default function InteractiveBubbleSortV2({
           hitTargetLayout &&
           currentStep.activeIndices.map((index) => {
             const item = currentStep.items[index];
-            const barHeight = 64 + (item.value / 99) * Math.min(176, stageSize.height - 175);
+            const hitMaxValue = Math.max(...currentStep.items.map((entry) => entry.value));
+            const barHeight = 48 + (item.value / hitMaxValue) * (Math.min(176, stageSize.height - 175) - 48);
             return (
               <button
                 type="button"

@@ -347,11 +347,13 @@ function drawStage(
   prevPositions: Map<string, { x: number; y: number }>,
   pendingDropPosition: { id: string; x: number; y: number } | null,
   glow: Graphics,
+  isLight: boolean,
 ) {
   const { width, height } = app.screen;
   const layout = getStageLayout(width, height, step.items.length);
+  const stageMaxValue = Math.max(...step.items.map((item) => item.value));
   const positions = step.items.map((item, index) => {
-    const barHeight = 64 + (item.value / 99) * Math.min(176, height - 175);
+    const barHeight = 48 + (item.value / stageMaxValue) * (Math.min(176, height - 175) - 48);
     const x = layout.startX + index * (layout.barWidth + layout.gap);
     const y = layout.floorY - barHeight / 2;
     return { x, y, barHeight };
@@ -398,6 +400,7 @@ function drawStage(
     view.bar.stroke({ color: colors.stroke, width: 3 });
 
     view.valueLabel.text = String(item.value);
+    view.valueLabel.style.fill = isLight ? 0x1d2a3f : 0xffffff;
     view.valueLabel.x = -view.valueLabel.width / 2;
     view.valueLabel.y = -pos.barHeight / 2 - 30;
 
@@ -410,7 +413,7 @@ function drawStage(
     view.markerLabel.text = markers.join("  ");
     view.markerLabel.x = -view.markerLabel.width / 2;
     view.markerLabel.y = -pos.barHeight / 2 - 56;
-    view.markerLabel.style.fill = step.minIndex === index ? 0xddd6fe : MUTED_COLOR;
+    view.markerLabel.style.fill = step.minIndex === index ? (isLight ? 0x7c3aed : 0xddd6fe) : (isLight ? 0x64748b : MUTED_COLOR);
 
     view.container.alpha = interactionEnabled ? 1 : 0.86;
     view.container.scale.set(1);
@@ -611,7 +614,7 @@ export default function InteractiveSelectionSortV2({
     let resizeObserver: ResizeObserver | null = null;
     const init = async () => {
       await app.init({
-        backgroundColor: 0x0f172a,
+        backgroundColor: settings.theme === "light" ? 0xf8faff : 0x0f172a,
         antialias: true,
         autoDensity: true,
         resolution: Math.min(2, window.devicePixelRatio || 1),
@@ -872,6 +875,8 @@ export default function InteractiveSelectionSortV2({
   useEffect(() => {
     const app = appRef.current;
     if (!app || !stageReady) return;
+    const isLight = settings.theme === "light";
+    app.renderer.background.color = isLight ? 0xf8faff : 0x0f172a;
     drawStage(
       app,
       currentStep,
@@ -882,9 +887,10 @@ export default function InteractiveSelectionSortV2({
       prevPositionsRef.current,
       pendingDropPositionRef.current,
       glowRef.current,
+      isLight,
     );
     if (currentStep.kind === "swap") pendingDropPositionRef.current = null;
-  }, [currentStep, isPlaying, isResolving, feedback, stageReady]);
+  }, [currentStep, isPlaying, isResolving, feedback, stageReady, settings.theme]);
 
   useEffect(() => {
     if (!isPlaying || isResolving || currentStep.kind === "complete") return;
@@ -1072,9 +1078,20 @@ export default function InteractiveSelectionSortV2({
                 }}
                 style={{
                   width: `${hitTargetLayout.barWidth + 18}px`,
-                  height: `${64 + (selectableItem.value / 99) * Math.min(176, stageSize.height - 175) + 18}px`,
+                  height: `${
+                    48 +
+                    (selectableItem.value / Math.max(...currentStep.items.map((entry) => entry.value))) *
+                      (Math.min(176, stageSize.height - 175) - 48) +
+                    18
+                  }px`,
                   left: `${hitTargetLayout.startX + selectableIndex * (hitTargetLayout.barWidth + hitTargetLayout.gap)}px`,
-                  top: `${hitTargetLayout.floorY - (64 + (selectableItem.value / 99) * Math.min(176, stageSize.height - 175)) - 9}px`,
+                  top: `${
+                    hitTargetLayout.floorY -
+                    (48 +
+                      (selectableItem.value / Math.max(...currentStep.items.map((entry) => entry.value))) *
+                        (Math.min(176, stageSize.height - 175) - 48)) -
+                    9
+                  }px`,
                 }}
               />
             )}

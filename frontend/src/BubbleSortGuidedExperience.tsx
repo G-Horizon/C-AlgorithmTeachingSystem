@@ -71,14 +71,28 @@ export default function BubbleSortGuidedExperience({
           <h3>视频演示 → 互动操作</h3>
           <p>同一组数字、同一套颜色，视频结束后轮到你来完成排序。</p>
         </div>
-        <div className="bubble-guided-flow" aria-label="学习流程">
-          <span className={phase === "video" ? "active" : "done"}>
-            1 看演示
-          </span>
-          <span className={phase === "handoff" ? "active" : phase === "interactive" ? "done" : ""}>
-            2 交接
-          </span>
-          <span className={phase === "interactive" ? "active" : ""}>3 你来做</span>
+        <div className="bubble-guided-actions-wrap">
+          <div className="bubble-guided-flow" aria-label="学习流程">
+            <span className={phase === "video" ? "active" : "done"}>
+              1 看演示
+            </span>
+            <span className={phase === "handoff" ? "active" : phase === "interactive" ? "done" : ""}>
+              2 交接
+            </span>
+            <span className={phase === "interactive" ? "active" : ""}>3 你来做</span>
+          </div>
+          {phase === "video" && (
+            <div className="bubble-guided-video-actions">
+              <button type="button" className="bubble-guided-primary" onClick={skipToInteractive}>
+                <SkipForward size={18} />
+                跳过演示，开始互动
+              </button>
+              <button type="button" onClick={restartVideo}>
+                <RotateCcw size={17} />
+                从头播放
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -113,18 +127,6 @@ export default function BubbleSortGuidedExperience({
                   ))}
                 </div>
               </div>
-            </div>
-          )}
-          {phase === "video" && (
-            <div className="bubble-guided-video-actions">
-              <button type="button" className="bubble-guided-primary" onClick={skipToInteractive}>
-                <SkipForward size={18} />
-                跳过演示，开始互动
-              </button>
-              <button type="button" onClick={restartVideo}>
-                <RotateCcw size={17} />
-                从头播放
-              </button>
             </div>
           )}
         </div>
