@@ -198,14 +198,15 @@ class QuickSortVisualization(Scene):
     def show_pseudocode_and_complexity(self, partition_group):
         self.play(partition_group.animate.scale(0.68).to_edge(LEFT, buff=0.42), run_time=0.8)
 
-        code_title = Text("核心伪代码", font=FONT, font_size=32, color=WHITE)
+        code_title = Text("核心 C++ 代码", font=FONT, font_size=32, color=WHITE)
         code_lines = [
-            "quickSort(l, r):",
-            "    if l >= r: return",
-            "    pivot = a[r]",
-            "    pos = partition(l, r)",
-            "    quickSort(l, pos - 1)",
-            "    quickSort(pos + 1, r)",
+            "void quickSort(int l, int r) {",
+            "    if (l >= r) return;",
+            "    int pivot = a[r];",
+            "    int pos = partition(l, r);",
+            "    quickSort(l, pos - 1);",
+            "    quickSort(pos + 1, r);",
+            "}",
         ]
         code = VGroup(
             *[Text(line, font=MONO_FONT, font_size=22, color=MUTED) for line in code_lines]

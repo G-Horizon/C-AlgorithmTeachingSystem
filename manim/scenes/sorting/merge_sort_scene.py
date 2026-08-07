@@ -288,14 +288,15 @@ class MergeSortVisualization(Scene):
     def show_pseudocode_and_complexity(self, merge_group, final_array):
         self.play(merge_group.animate.scale(0.66).to_edge(LEFT, buff=0.32), run_time=0.8)
 
-        code_title = Text("核心伪代码", font=FONT, font_size=32, color=WHITE)
+        code_title = Text("核心 C++ 代码", font=FONT, font_size=32, color=WHITE)
         code_lines = [
-            "mergeSort(l, r):",
-            "    if l == r: return",
-            "    mid = (l + r) / 2",
-            "    mergeSort(l, mid)",
-            "    mergeSort(mid + 1, r)",
-            "    merge two sorted halves",
+            "void mergeSort(int l, int r) {",
+            "    if (l >= r) return;",
+            "    int mid = l + (r - l) / 2;",
+            "    mergeSort(l, mid);",
+            "    mergeSort(mid + 1, r);",
+            "    merge(l, mid, r);",
+            "}",
         ]
         code = VGroup(
             *[Text(line, font=MONO_FONT, font_size=22, color=MUTED) for line in code_lines]

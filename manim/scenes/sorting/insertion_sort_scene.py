@@ -175,15 +175,17 @@ class InsertionSortVisualization(Scene):
         final_array = VGroup(*cells, caption)
         self.play(final_array.animate.scale(0.78).to_edge(LEFT, buff=0.85), run_time=0.8)
 
-        code_title = Text("核心伪代码", font=FONT, font_size=32, color=WHITE)
+        code_title = Text("核心 C++ 代码", font=FONT, font_size=32, color=WHITE)
         code_lines = [
-            "for i in range(1, n):",
-            "    key = a[i]",
-            "    j = i - 1",
-            "    while j >= 0 and a[j] > key:",
-            "        a[j + 1] = a[j]",
-            "        j -= 1",
-            "    a[j + 1] = key",
+            "for (int i = 1; i < n; ++i) {",
+            "    int key = a[i];",
+            "    int j = i - 1;",
+            "    while (j >= 0 && a[j] > key) {",
+            "        a[j + 1] = a[j];",
+            "        --j;",
+            "    }",
+            "    a[j + 1] = key;",
+            "}",
         ]
         code = VGroup(
             *[Text(line, font=MONO_FONT, font_size=22, color=MUTED) for line in code_lines]

@@ -16,14 +16,17 @@ import {
   RefreshCw,
   RotateCcw,
   Send,
+  Settings,
   Target,
   Timer,
   Trophy,
+  Wand2,
 } from "lucide-react";
 import Editor from "@monaco-editor/react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { Navigate, NavLink, Route, Routes, useParams } from "react-router-dom";
+import { Navigate, NavLink, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { chapters, findProblem, firstLessonPath, type Chapter, type Lesson } from "./data/curriculum";
+import { useAppSettings } from "./ThemeContext";
 import {
   getChapterSummaryQuiz,
   getProblemGuide,
@@ -31,7 +34,10 @@ import {
   type ProblemGuide,
 } from "./data/support";
 
-const InteractiveBubbleSort = lazy(() => import("./InteractiveBubbleSort"));
+const BubbleSortGuidedExperience = lazy(() => import("./BubbleSortGuidedExperience"));
+const SelectionSortGuidedExperience = lazy(() => import("./SelectionSortGuidedExperience"));
+const GenerateAgentPage = lazy(() => import("./GenerateAgentPage"));
+const SettingsPage = lazy(() => import("./SettingsPage"));
 
 const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
 const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
@@ -63,8 +69,13 @@ const DEMO_STUDENT_PROFILES: DemoStudentProfile[] = [
 ];
 
 function App() {
+  const location = useLocation();
+  const isLessonRoute = /^\/chapters\/[^/]+\/lessons\/[^/]+$/.test(location.pathname);
   const learning = useLearningProgress();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => loadSidebarCollapsed());
+  const { settings, updateSettings } = useAppSettings();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => settings.sidebarCollapsed);
+  const [lessonSidebarExpanded, setLessonSidebarExpanded] = useState(false);
+  const sidebarIsCollapsed = isLessonRoute ? !lessonSidebarExpanded : sidebarCollapsed;
   const courseSummary = useMemo(
     () => summarizeCourseProgress(chapters, learning.progress),
     [learning.progress],
@@ -75,11 +86,23 @@ function App() {
   );
 
   useEffect(() => {
+    setSidebarCollapsed(settings.sidebarCollapsed);
+  }, [settings.sidebarCollapsed]);
+
+  useEffect(() => {
     saveSidebarCollapsed(sidebarCollapsed);
   }, [sidebarCollapsed]);
 
+  useEffect(() => {
+    setLessonSidebarExpanded(false);
+  }, [location.pathname]);
+
   return (
-    <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+    <div
+      className={`app-shell ${sidebarIsCollapsed ? "sidebar-collapsed" : ""} ${
+        isLessonRoute ? "lesson-focus-shell" : ""
+      }`}
+    >
       <aside className="sidebar" aria-label="课程导航">
         <div className="sidebar-top">
           <div className="brand">
@@ -91,11 +114,19 @@ function App() {
           </div>
           <button
             type="button"
-            className={`sidebar-toggle ${sidebarCollapsed ? "" : "expanded"}`}
-            aria-label={sidebarCollapsed ? "展开章节导航" : "收起章节导航"}
-            aria-expanded={!sidebarCollapsed}
-            title={sidebarCollapsed ? "展开章节导航" : "收起章节导航"}
-            onClick={() => setSidebarCollapsed((current) => !current)}
+            className={`sidebar-toggle ${sidebarIsCollapsed ? "" : "expanded"}`}
+            aria-label={sidebarIsCollapsed ? "展开章节导航" : "收起章节导航"}
+            aria-expanded={!sidebarIsCollapsed}
+            title={sidebarIsCollapsed ? "展开章节导航" : "收起章节导航"}
+            onClick={() =>
+              isLessonRoute
+                ? setLessonSidebarExpanded((current) => !current)
+                : setSidebarCollapsed((current) => {
+                    const next = !current;
+                    updateSettings({ sidebarCollapsed: next });
+                    return next;
+                  })
+            }
           >
             <ChevronRight size={18} />
           </button>
@@ -121,15 +152,27 @@ function App() {
 
         <nav className="utility-nav" aria-label="工作台导航">
           <NavLink
-            to="/stats"
-            title="提交统计"
-            aria-label="提交统计"
+            to="/generate"
+            title="动画生成控制台"
+            aria-label="动画生成控制台"
             className={({ isActive }) => `chapter-link utility-link ${isActive ? "active" : ""}`}
           >
-            <BarChart3 size={18} />
+            <Wand2 size={18} />
             <span>
-              <strong>提交统计</strong>
-              <small>通过率、错误分布与最近提交</small>
+              <strong>动画生成</strong>
+              <small>Agent 实时生成互动实验</small>
+            </span>
+          </NavLink>
+          <NavLink
+            to="/settings"
+            title="工作台设置"
+            aria-label="工作台设置"
+            className={({ isActive }) => `chapter-link utility-link ${isActive ? "active" : ""}`}
+          >
+            <Settings size={18} />
+            <span>
+              <strong>设置</strong>
+              <small>主题、侧栏和演示偏好</small>
             </span>
           </NavLink>
         </nav>
@@ -173,31 +216,42 @@ function App() {
         </nav>
       </aside>
 
-      <main className="workspace">
-        <Routes>
-          <Route path="/" element={<Navigate to={firstLessonPath} replace />} />
-          <Route path="/stats" element={<StatsDashboard />} />
-          <Route path="/chapters/:chapterId" element={<ChapterPlaceholder />} />
-          <Route
-            path="/chapters/:chapterId/lessons/:lessonId"
-            element={
-              <LessonPage
-                progress={learning.progress}
-                onSetLessonComplete={learning.setLessonComplete}
-              />
-            }
-          />
-          <Route
-            path="/problems/:problemId"
-            element={
-              <ProblemPage
-                progress={learning.progress}
-                onProblemAccepted={learning.markProblemAccepted}
-              />
-            }
-          />
-          <Route path="*" element={<Navigate to={firstLessonPath} replace />} />
-        </Routes>
+            <main className="workspace">
+        <Suspense
+          fallback={
+            <div className="route-loading" role="status">
+              <Code2 size={26} />
+              <strong>正在加载页面…</strong>
+            </div>
+          }
+        >
+          <Routes>
+            <Route path="/" element={<Navigate to={firstLessonPath} replace />} />
+            <Route path="/generate" element={<GenerateAgentPage />} />
+            <Route path="/stats" element={<StatsDashboard />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/chapters/:chapterId" element={<ChapterPlaceholder />} />
+            <Route
+              path="/chapters/:chapterId/lessons/:lessonId"
+              element={
+                <LessonPage
+                  progress={learning.progress}
+                  onSetLessonComplete={learning.setLessonComplete}
+                />
+              }
+            />
+            <Route
+              path="/problems/:problemId"
+              element={
+                <ProblemPage
+                  progress={learning.progress}
+                  onProblemAccepted={learning.markProblemAccepted}
+                />
+              }
+            />
+            <Route path="*" element={<Navigate to={firstLessonPath} replace />} />
+          </Routes>
+        </Suspense>
       </main>
     </div>
   );
@@ -228,16 +282,22 @@ type LessonPageProps = {
 };
 
 function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
+  const { settings } = useAppSettings();
   const { chapterId, lessonId } = useParams();
   const chapter = chapters.find((item) => item.id === chapterId) ?? chapters[1];
   const lesson = chapter.lessons.find((item) => item.id === lessonId) ?? chapter.lessons[0];
   const [mediaMode, setMediaMode] = useState<"interactive" | "video">("interactive");
+  const [lessonPickerOpen, setLessonPickerOpen] = useState(false);
+
+  useEffect(() => {
+    setLessonPickerOpen(false);
+  }, [chapterId, lessonId]);
 
   if (!lesson) {
     return <Navigate to={firstLessonPath} replace />;
   }
 
-  const hasInteractiveLab = lesson.id === "bubble-sort";
+  const hasInteractiveLab = lesson.id === "bubble-sort" || lesson.id === "selection-sort";
   const lessonProgress = summarizeLessonProgress(lesson, progress);
   const recommendedProblem = lesson.problems.find((problem) => !progress.acceptedProblems[problem.id]);
   const nextLessonPath = findNextLessonPath(chapter.id, lesson.id);
@@ -251,6 +311,7 @@ function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
       ? "进入下一课"
       : "查看统计看板";
   const isInteractiveFocus = hasInteractiveLab && mediaMode === "interactive";
+  const isLessonFocus = true;
   const lessonSupport = (
     <>
       <section className="concept-band" aria-label="核心概念">
@@ -285,8 +346,31 @@ function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
     </>
   );
 
+  const lessonSwitches = chapter.lessons.map((item) => {
+    const itemProgress = summarizeLessonProgress(item, progress);
+    return (
+      <NavLink
+        className={({ isActive }) =>
+          `lesson-switch ${isActive ? "active" : ""} ${itemProgress.completed ? "completed" : ""}`
+        }
+        key={item.id}
+        to={`/chapters/${chapter.id}/lessons/${item.id}`}
+      >
+        <span>{item.title}</span>
+        <span className="switch-meta">
+          {itemProgress.completed && <CheckCircle2 size={15} />}
+          <ChevronRight size={16} />
+        </span>
+      </NavLink>
+    );
+  });
+
   return (
-    <div className={`lesson-layout ${isInteractiveFocus ? "lesson-layout--focus" : ""}`}>
+    <div
+      className={`lesson-layout ${isLessonFocus ? "lesson-layout--lesson-focus" : ""} ${
+        isInteractiveFocus ? "lesson-layout--focus" : ""
+      }`}
+    >
       <section className="lesson-main">
         <div className="lesson-heading">
           <div>
@@ -311,6 +395,37 @@ function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
             </button>
           </div>
         </div>
+
+        {isLessonFocus && (
+          <div className="lesson-focus-toolbar">
+            <button
+              type="button"
+              className="lesson-focus-picker-toggle"
+              aria-controls="lesson-focus-picker"
+              aria-expanded={lessonPickerOpen}
+              onClick={() => setLessonPickerOpen((current) => !current)}
+            >
+              <BookOpen size={17} />
+              <span>课时目录</span>
+              <small>{chapter.lessons.length} 个小节</small>
+              <ChevronRight
+                size={17}
+                className={`lesson-focus-picker-chevron ${lessonPickerOpen ? "open" : ""}`}
+              />
+            </button>
+            {lessonPickerOpen && (
+              <div id="lesson-focus-picker" className="lesson-focus-picker">
+                <div className="lesson-focus-picker-head">
+                  <strong>{chapter.title} · 小节</strong>
+                  <span>点击即可切换课时</span>
+                </div>
+                <nav className="lesson-switch-list" aria-label="本章小节">
+                  {lessonSwitches}
+                </nav>
+              </div>
+            )}
+          </div>
+        )}
 
         {hasInteractiveLab && (
           <div className="lesson-media-switch" aria-label="学习方式">
@@ -345,7 +460,17 @@ function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
               </div>
             }
           >
-            <InteractiveBubbleSort />
+            {lesson.id === "selection-sort" ? (
+              <SelectionSortGuidedExperience
+                videoUrl={lesson.videoUrl}
+                previewImage={lesson.previewImage}
+              />
+            ) : (
+              <BubbleSortGuidedExperience
+                videoUrl={lesson.videoUrl}
+                previewImage={lesson.previewImage}
+              />
+            )}
           </Suspense>
         ) : (
           <div className="video-panel">
@@ -353,6 +478,8 @@ function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
               <video
                 controls
                 preload="metadata"
+                autoPlay={settings.autoplayVideo}
+                muted={settings.autoplayVideo}
                 poster={lesson.previewImage}
                 src={lesson.videoUrl}
               />
@@ -390,31 +517,14 @@ function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
         )}
       </section>
 
-      <aside className={`practice-panel ${isInteractiveFocus ? "practice-panel--focus-hidden" : ""}`}>
+      <aside className={`practice-panel ${isLessonFocus ? "practice-panel--focus-hidden" : ""}`}>
         <div className="section-title">
           <BookOpen size={18} />
           <h3>课时</h3>
         </div>
 
         <div className="lesson-switch-list">
-          {chapter.lessons.map((item) => {
-            const itemProgress = summarizeLessonProgress(item, progress);
-            return (
-              <NavLink
-                className={({ isActive }) =>
-                  `lesson-switch ${isActive ? "active" : ""} ${itemProgress.completed ? "completed" : ""}`
-                }
-                key={item.id}
-                to={`/chapters/${chapter.id}/lessons/${item.id}`}
-              >
-                <span>{item.title}</span>
-                <span className="switch-meta">
-                  {itemProgress.completed && <CheckCircle2 size={15} />}
-                  <ChevronRight size={16} />
-                </span>
-              </NavLink>
-            );
-          })}
+          {lessonSwitches}
         </div>
 
         <div className="section-title">
@@ -607,6 +717,7 @@ type ProblemPageProps = {
 };
 
 function ProblemPage({ progress, onProblemAccepted }: ProblemPageProps) {
+  const { settings } = useAppSettings();
   const { problemId = "" } = useParams();
   const context = useMemo(() => findProblem(problemId), [problemId]);
   const [sourceCode, setSourceCode] = useState(() =>
@@ -815,7 +926,7 @@ function ProblemPage({ progress, onProblemAccepted }: ProblemPageProps) {
             <Editor
               height="560px"
               language="cpp"
-              theme="vs-dark"
+              theme={settings.theme === "dark" ? "bubble-dark" : "bubble-light"}
               value={sourceCode}
               loading={<div className="editor-loading">编辑器加载中...</div>}
               options={{

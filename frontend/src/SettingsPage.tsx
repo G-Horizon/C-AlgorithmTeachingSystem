@@ -1,0 +1,128 @@
+import { Gauge, Moon, PanelLeftClose, PanelLeftOpen, PlayCircle, Settings, Sun } from "lucide-react";
+import { useAppSettings, type AppTheme, type DemoSpeed } from "./ThemeContext";
+
+const themeOptions: Array<{ value: AppTheme; label: string; description: string }> = [
+  { value: "light", label: "亮色主题", description: "适合白天阅读和课堂投屏。" },
+  { value: "dark", label: "暗色主题", description: "降低屏幕亮度，突出互动舞台。" },
+];
+
+const speedOptions: Array<{ value: DemoSpeed; label: string }> = [
+  { value: "slow", label: "慢速" },
+  { value: "normal", label: "标准" },
+  { value: "fast", label: "快速" },
+];
+
+export default function SettingsPage() {
+  const { settings, updateSettings } = useAppSettings();
+
+  return (
+    <section className="settings-page">
+      <header className="settings-page-head">
+        <div>
+          <p className="eyebrow">工作台设置</p>
+          <h2>让学习环境更适合你</h2>
+          <p>主题、侧栏和演示偏好会自动保存在这台设备上。</p>
+        </div>
+        <Settings size={32} aria-hidden="true" />
+      </header>
+
+      <div className="settings-grid">
+        <section className="settings-card" aria-labelledby="settings-theme-title">
+          <div className="settings-card-title">
+            {settings.theme === "dark" ? <Moon size={20} /> : <Sun size={20} />}
+            <div>
+              <h3 id="settings-theme-title">颜色主题</h3>
+              <p>选择课程页面和代码区的整体外观。</p>
+            </div>
+          </div>
+          <div className="settings-choice-grid">
+            {themeOptions.map((option) => (
+              <button
+                type="button"
+                className={`settings-choice ${settings.theme === option.value ? "active" : ""}`}
+                aria-pressed={settings.theme === option.value}
+                key={option.value}
+                onClick={() => updateSettings({ theme: option.value })}
+              >
+                {option.value === "dark" ? <Moon size={19} /> : <Sun size={19} />}
+                <strong>{option.label}</strong>
+                <span>{option.description}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="settings-card" aria-labelledby="settings-sidebar-title">
+          <div className="settings-card-title">
+            {settings.sidebarCollapsed ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}
+            <div>
+              <h3 id="settings-sidebar-title">导航栏</h3>
+              <p>决定离开课时页面后侧栏的默认状态。</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="settings-toggle-row"
+            aria-pressed={settings.sidebarCollapsed}
+            onClick={() => updateSettings({ sidebarCollapsed: !settings.sidebarCollapsed })}
+          >
+            <span>
+              <strong>{settings.sidebarCollapsed ? "默认收起" : "默认展开"}</strong>
+              <small>{settings.sidebarCollapsed ? "需要时点击左侧图标打开导航" : "随时显示章节和工具入口"}</small>
+            </span>
+            <span className={`settings-switch ${settings.sidebarCollapsed ? "on" : ""}`} aria-hidden="true">
+              <span />
+            </span>
+          </button>
+        </section>
+
+        <section className="settings-card" aria-labelledby="settings-speed-title">
+          <div className="settings-card-title">
+            <Gauge size={20} />
+            <div>
+              <h3 id="settings-speed-title">默认演示速度</h3>
+              <p>互动实验开始自动演示时使用的速度。</p>
+            </div>
+          </div>
+          <div className="settings-speed-options" role="group" aria-label="默认演示速度">
+            {speedOptions.map((option) => (
+              <button
+                type="button"
+                className={settings.demoSpeed === option.value ? "active" : ""}
+                aria-pressed={settings.demoSpeed === option.value}
+                key={option.value}
+                onClick={() => updateSettings({ demoSpeed: option.value })}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="settings-card" aria-labelledby="settings-video-title">
+          <div className="settings-card-title">
+            <PlayCircle size={20} />
+            <div>
+              <h3 id="settings-video-title">视频偏好</h3>
+              <p>控制进入视频讲解时是否自动播放。</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="settings-toggle-row"
+            aria-pressed={settings.autoplayVideo}
+            onClick={() => updateSettings({ autoplayVideo: !settings.autoplayVideo })}
+          >
+            <span>
+              <strong>{settings.autoplayVideo ? "自动播放已开启" : "自动播放已关闭"}</strong>
+              <small>互动课时仍会先显示交接提示</small>
+            </span>
+            <span className={`settings-switch ${settings.autoplayVideo ? "on" : ""}`} aria-hidden="true">
+              <span />
+            </span>
+          </button>
+        </section>
+      </div>
+    </section>
+  );
+}

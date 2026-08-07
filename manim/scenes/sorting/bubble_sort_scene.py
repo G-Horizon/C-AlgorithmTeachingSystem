@@ -30,6 +30,10 @@ from theme import (  # noqa: E402
 )
 
 
+def bubble_pointer_position(slot_position):
+    return pointer_position(slot_position) + DOWN * 0.3
+
+
 class BubbleSortVisualization(Scene):
     """A storyboard-style Bubble Sort visualization."""
 
@@ -65,6 +69,8 @@ class BubbleSortVisualization(Scene):
         pointers = VGroup(left_pointer, right_pointer)
         place_pointer(left_pointer, slot_positions[0])
         place_pointer(right_pointer, slot_positions[1])
+        left_pointer.shift(DOWN * 0.3)
+        right_pointer.shift(DOWN * 0.3)
 
         comparison_text = Text("", font=FONT, font_size=34, color=WHITE)
         comparison_text.move_to(UP * 1.72)
@@ -91,8 +97,8 @@ class BubbleSortVisualization(Scene):
                 wait_time = 0.08 if fast else 0.25
 
                 self.play(
-                    left_pointer.animate.move_to(pointer_position(slot_positions[j])),
-                    right_pointer.animate.move_to(pointer_position(slot_positions[j + 1])),
+                    left_pointer.animate.move_to(bubble_pointer_position(slot_positions[j])),
+                    right_pointer.animate.move_to(bubble_pointer_position(slot_positions[j + 1])),
                     run_time=0.35 if not fast else 0.2,
                 )
 
@@ -192,12 +198,15 @@ class BubbleSortVisualization(Scene):
         final_array = VGroup(*cells, caption)
         self.play(final_array.animate.scale(0.78).to_edge(LEFT, buff=0.85), run_time=0.8)
 
-        code_title = Text("核心伪代码", font=FONT, font_size=32, color=WHITE)
+        code_title = Text("核心 C++ 代码", font=FONT, font_size=32, color=WHITE)
         code_lines = [
-            "for i in range(n):",
-            "    for j in range(n - i - 1):",
-            "        if a[j] > a[j + 1]:",
-            "            swap(a[j], a[j + 1])",
+            "for (int i = 0; i < n - 1; ++i) {",
+            "    for (int j = 0; j < n - i - 1; ++j) {",
+            "        if (a[j] > a[j + 1]) {",
+            "            swap(a[j], a[j + 1]);",
+            "        }",
+            "    }",
+            "}",
         ]
         code = VGroup(
             *[Text(line, font=MONO_FONT, font_size=24, color=MUTED) for line in code_lines]

@@ -198,13 +198,16 @@ class CountingSortVisualization(Scene):
         arrays = VGroup(input_group, count_group, output_group, explanation)
         self.play(arrays.animate.scale(0.68).to_edge(LEFT, buff=0.42), run_time=0.8)
 
-        code_title = Text("核心伪代码", font=FONT, font_size=32, color=WHITE)
+        code_title = Text("核心 C++ 代码", font=FONT, font_size=32, color=WHITE)
         code_lines = [
-            "for x in a:",
-            "    count[x] += 1",
-            "for value in range(K):",
-            "    repeat count[value] times:",
-            "        output.push_back(value)",
+            "for (int x : a) {",
+            "    ++count[x];",
+            "}",
+            "for (int value = 0; value < K; ++value) {",
+            "    for (int t = 0; t < count[value]; ++t) {",
+            "        output.push_back(value);",
+            "    }",
+            "}",
         ]
         code = VGroup(
             *[Text(line, font=MONO_FONT, font_size=22, color=MUTED) for line in code_lines]

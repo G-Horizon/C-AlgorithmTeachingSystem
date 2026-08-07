@@ -214,14 +214,17 @@ class SelectionSortVisualization(Scene):
         final_array = VGroup(*cells, caption)
         self.play(final_array.animate.scale(0.78).to_edge(LEFT, buff=0.85), run_time=0.8)
 
-        code_title = Text("核心伪代码", font=FONT, font_size=32, color=WHITE)
+        code_title = Text("核心 C++ 代码", font=FONT, font_size=32, color=WHITE)
         code_lines = [
-            "for i in range(n - 1):",
-            "    minIndex = i",
-            "    for j in range(i + 1, n):",
-            "        if a[j] < a[minIndex]:",
-            "            minIndex = j",
-            "    swap(a[i], a[minIndex])",
+            "for (int i = 0; i < n - 1; ++i) {",
+            "    int minIndex = i;",
+            "    for (int j = i + 1; j < n; ++j) {",
+            "        if (a[j] < a[minIndex]) {",
+            "            minIndex = j;",
+            "        }",
+            "    }",
+            "    swap(a[i], a[minIndex]);",
+            "}",
         ]
         code = VGroup(
             *[Text(line, font=MONO_FONT, font_size=23, color=MUTED) for line in code_lines]
