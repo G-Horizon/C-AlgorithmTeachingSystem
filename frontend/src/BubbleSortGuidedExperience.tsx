@@ -11,6 +11,7 @@ type GuidedPhase = "video" | "handoff" | "interactive";
 type BubbleSortGuidedExperienceProps = {
   videoUrl?: string;
   previewImage?: string;
+  onComplete?: () => void;
 };
 
 const HANDOFF_DURATION_MS = 1300;
@@ -18,6 +19,7 @@ const HANDOFF_DURATION_MS = 1300;
 export default function BubbleSortGuidedExperience({
   videoUrl = BUBBLE_SORT_VIDEO_URL,
   previewImage,
+  onComplete,
 }: BubbleSortGuidedExperienceProps) {
   const [phase, setPhase] = useState<GuidedPhase>("video");
   const [videoError, setVideoError] = useState(false);
@@ -132,7 +134,7 @@ export default function BubbleSortGuidedExperience({
             <PlayCircle size={18} />
             <span>现在由你接手：先判断相邻两个数，再把需要右移的大数拖过去。</span>
           </div>
-          <InteractiveBubbleSortV2 initialValues={BUBBLE_SORT_DEMO_VALUES} />
+          <InteractiveBubbleSortV2 initialValues={BUBBLE_SORT_DEMO_VALUES} onComplete={onComplete} />
           <button type="button" className="bubble-guided-replay" onClick={restartVideo}>
             <RotateCcw size={17} />
             再看一遍视频

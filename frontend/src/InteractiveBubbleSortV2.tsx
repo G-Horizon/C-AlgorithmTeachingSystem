@@ -460,10 +460,12 @@ function drawStage(
 
 type InteractiveBubbleSortV2Props = {
   initialValues?: readonly number[];
+  onComplete?: () => void;
 };
 
 export default function InteractiveBubbleSortV2({
   initialValues = BUBBLE_SORT_DEMO_VALUES,
+  onComplete,
 }: InteractiveBubbleSortV2Props) {
   const { settings } = useAppSettings();
   const [initialItems, setInitialItems] = useState<BubbleItem[]>(() =>
@@ -510,6 +512,18 @@ export default function InteractiveBubbleSortV2({
         : [],
     [currentStep],
   );
+
+  const completedRef = useRef(false);
+  useEffect(() => {
+    if (currentStep.kind === "complete") {
+      if (!completedRef.current) {
+        completedRef.current = true;
+        onComplete?.();
+      }
+    } else {
+      completedRef.current = false;
+    }
+  }, [currentStep.kind, onComplete]);
 
   useEffect(() => {
     const host = canvasMountRef.current;
@@ -826,6 +840,22 @@ export default function InteractiveBubbleSortV2({
     }
     setIsPlaying((current) => !current);
   };
+
+  // 自动演示：isPlaying 时按 speedDelay 逐步骤推进，到达终点自动停止。
+  useEffect(() => {
+    if (!isPlaying || isResolving) {
+      return;
+    }
+    if (stepIndex >= steps.length - 1) {
+      setIsPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setFeedback(null);
+      setStepIndex((current) => Math.min(steps.length - 1, current + 1));
+    }, speedDelay);
+    return () => window.clearTimeout(timer);
+  }, [isPlaying, isResolving, speedDelay, stepIndex, steps.length]);
 
   const continueFromMarker = () => {
     setFeedback(null);

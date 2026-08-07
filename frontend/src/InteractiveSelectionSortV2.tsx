@@ -528,10 +528,12 @@ function drawStage(
 
 type InteractiveSelectionSortV2Props = {
   initialValues?: readonly number[];
+  onComplete?: () => void;
 };
 
 export default function InteractiveSelectionSortV2({
   initialValues = SELECTION_SORT_DEMO_VALUES,
+  onComplete,
 }: InteractiveSelectionSortV2Props) {
   const { settings } = useAppSettings();
   const [initialItems, setInitialItems] = useState<SelectionItem[]>(() => createItems(initialValues));
@@ -569,6 +571,18 @@ export default function InteractiveSelectionSortV2({
 
   const steps = useMemo(() => buildSelectionSteps(initialItems), [initialItems]);
   const currentStep = steps[Math.min(stepIndex, steps.length - 1)];
+
+  const completedRef = useRef(false);
+  useEffect(() => {
+    if (currentStep.kind === "complete") {
+      if (!completedRef.current) {
+        completedRef.current = true;
+        onComplete?.();
+      }
+    } else {
+      completedRef.current = false;
+    }
+  }, [currentStep.kind, onComplete]);
   const currentScan =
     currentStep.kind === "scan" && currentStep.scanIndex !== null && currentStep.minIndex !== null
       ? {

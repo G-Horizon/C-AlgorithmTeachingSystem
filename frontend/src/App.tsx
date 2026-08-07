@@ -1,5 +1,6 @@
 import {
   Activity,
+  ArrowRight,
   BarChart3,
   BookOpen,
   CheckCircle2,
@@ -12,18 +13,21 @@ import {
   HelpCircle,
   Lightbulb,
   ListChecks,
+  Lock,
   PlayCircle,
   RefreshCw,
   RotateCcw,
   Send,
   Settings,
+  Sparkles,
   Target,
   Timer,
   Trophy,
   Wand2,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import Editor from "@monaco-editor/react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { chapters, findProblem, firstLessonPath, type Chapter, type Lesson } from "./data/curriculum";
 import { useAppSettings } from "./ThemeContext";
@@ -276,42 +280,172 @@ function ChapterPlaceholder() {
   );
 }
 
+
+type LessonSectionId = "media" | "video" | "handout" | "practice" | "quiz" | "next";
+
+const LESSON_SECTION_META: Record<LessonSectionId, { title: string; icon: LucideIcon }> = {
+  media: { title: "演示与互动", icon: FlaskConical },
+  video: { title: "视频讲解", icon: PlayCircle },
+  handout: { title: "讲义与代码", icon: BookOpen },
+  practice: { title: "章节练习", icon: ListChecks },
+  quiz: { title: "收束小测", icon: ClipboardCheck },
+  next: { title: "下一课", icon: ArrowRight },
+};
+
 type LessonPageProps = {
   progress: LearningProgress;
   onSetLessonComplete: (lessonId: string, complete: boolean) => void;
 };
 
-function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
+﻿function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
   const { settings } = useAppSettings();
   const { chapterId, lessonId } = useParams();
   const chapter = chapters.find((item) => item.id === chapterId) ?? chapters[1];
   const lesson = chapter.lessons.find((item) => item.id === lessonId) ?? chapter.lessons[0];
-  const [mediaMode, setMediaMode] = useState<"interactive" | "video">("interactive");
+  const hasInteractiveLab = lesson.id === "bubble-sort" || lesson.id === "selection-sort";
+  const firstSection: LessonSectionId = hasInteractiveLab ? "media" : "video";
   const [lessonPickerOpen, setLessonPickerOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<LessonSectionId>(firstSection);
+  const [passedSections, setPassedSections] = useState<Set<LessonSectionId>>(() => new Set());
+  const sectionContentRef = useRef<HTMLDivElement>(null);
+
+  const sectionList = useMemo<LessonSectionId[]>(
+    () => [firstSection, "handout", "practice", "quiz", "next"],
+    [firstSection],
+  );
 
   useEffect(() => {
     setLessonPickerOpen(false);
-  }, [chapterId, lessonId]);
+    setActiveSection(firstSection);
+    setPassedSections(new Set());
+  }, [chapterId, lessonId, firstSection]);
 
-  if (!lesson) {
-    return <Navigate to={firstLessonPath} replace />;
-  }
-
-  const hasInteractiveLab = lesson.id === "bubble-sort" || lesson.id === "selection-sort";
   const lessonProgress = summarizeLessonProgress(lesson, progress);
-  const recommendedProblem = lesson.problems.find((problem) => !progress.acceptedProblems[problem.id]);
   const nextLessonPath = findNextLessonPath(chapter.id, lesson.id);
+  const chapterQuiz = getChapterSummaryQuiz(chapter.id);
+  const recommendedProblem = lesson.problems.find((problem) => !progress.acceptedProblems[problem.id]);
   const recommendedPath = recommendedProblem
     ? `/problems/${recommendedProblem.id}`
     : nextLessonPath ?? "/stats";
-  const chapterQuiz = getChapterSummaryQuiz(chapter.id);
   const recommendedLabel = recommendedProblem
     ? "继续练习"
     : nextLessonPath
       ? "进入下一课"
       : "查看统计看板";
-  const isInteractiveFocus = hasInteractiveLab && mediaMode === "interactive";
+  const isInteractiveFocus = activeSection === "media" && hasInteractiveLab;
   const isLessonFocus = true;
+
+  const nextLesson = useMemo(() => {
+    if (!nextLessonPath) {
+      return null;
+    }
+    const match = nextLessonPath.match(/\/chapters\/([^/]+)\/lessons\/([^/]+)/);
+    if (!match) {
+      return null;
+    }
+    const targetChapter = chapters.find((item) => item.id === match[1]);
+    return targetChapter?.lessons.find((item) => item.id === match[2]) ?? null;
+  }, [nextLessonPath]);
+
+  const markSectionPassed = useCallback((id: LessonSectionId) => {
+    setPassedSections((current) => {
+      if (current.has(id)) {
+        return current;
+      }
+      const next = new Set(current);
+      next.add(id);
+      return next;
+    });
+  }, []);
+
+  const isSectionPassed = useCallback(
+    (id: LessonSectionId): boolean => {
+      if (lessonProgress.completed) {
+        return true;
+      }
+      if (passedSections.has(id)) {
+        return true;
+      }
+      if (id === "practice") {
+        return lessonProgress.acceptedProblems > 0;
+      }
+      return false;
+    },
+    [lessonProgress.acceptedProblems, lessonProgress.completed, passedSections],
+  );
+
+  const isSectionUnlocked = useCallback(
+    (id: LessonSectionId): boolean => {
+      if (id === activeSection) {
+        return true;
+      }
+      const idIndex = sectionList.indexOf(id);
+      if (idIndex < 0) {
+        return false;
+      }
+      for (let index = 0; index < idIndex; index += 1) {
+        if (!isSectionPassed(sectionList[index])) {
+          return false;
+        }
+      }
+      return true;
+    },
+    [activeSection, isSectionPassed, sectionList],
+  );
+
+  const goToSection = useCallback((id: LessonSectionId) => {
+    setActiveSection(id);
+    requestAnimationFrame(() => {
+      sectionContentRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }, []);
+
+  const handleMediaComplete = useCallback(() => {
+    markSectionPassed(hasInteractiveLab ? "media" : "video");
+  }, [hasInteractiveLab, markSectionPassed]);
+
+  const handleVideoEnded = useCallback(() => {
+    markSectionPassed("video");
+  }, [markSectionPassed]);
+
+  const handleHandoutDone = useCallback(() => {
+    markSectionPassed("handout");
+    goToSection("practice");
+  }, [goToSection, markSectionPassed]);
+
+  const handleQuizComplete = useCallback(() => {
+    markSectionPassed("quiz");
+  }, [markSectionPassed]);
+
+  if (!lesson) {
+    return <Navigate to={firstLessonPath} replace />;
+  }
+
+  const activeIndex = sectionList.indexOf(activeSection);
+  const nextSection =
+    activeIndex >= 0 && activeIndex < sectionList.length - 1 ? sectionList[activeIndex + 1] : null;
+  const activeSectionPassed = isSectionPassed(activeSection);
+  const showGuidance = activeSection !== "next" && activeSectionPassed && nextSection !== null;
+
+  const lessonSwitches = chapter.lessons.map((item) => {
+    const itemProgress = summarizeLessonProgress(item, progress);
+    return (
+      <NavLink
+        className={({ isActive }) =>
+          `lesson-switch ${isActive ? "active" : ""} ${itemProgress.completed ? "completed" : ""}`
+        }
+        key={item.id}
+        to={`/chapters/${chapter.id}/lessons/${item.id}`}
+      >
+        <span>{item.title}</span>
+        <span className="switch-meta">
+          {itemProgress.completed && <CheckCircle2 size={15} />}
+          <ChevronRight size={16} />
+        </span>
+      </NavLink>
+    );
+  });
+
   const lessonSupport = (
     <>
       <section className="concept-band" aria-label="核心概念">
@@ -346,22 +480,25 @@ function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
     </>
   );
 
-  const lessonSwitches = chapter.lessons.map((item) => {
-    const itemProgress = summarizeLessonProgress(item, progress);
+  const problemCards = lesson.problems.map((problem) => {
+    const accepted = Boolean(progress.acceptedProblems[problem.id]);
     return (
-      <NavLink
-        className={({ isActive }) =>
-          `lesson-switch ${isActive ? "active" : ""} ${itemProgress.completed ? "completed" : ""}`
-        }
-        key={item.id}
-        to={`/chapters/${chapter.id}/lessons/${item.id}`}
-      >
-        <span>{item.title}</span>
-        <span className="switch-meta">
-          {itemProgress.completed && <CheckCircle2 size={15} />}
-          <ChevronRight size={16} />
-        </span>
-      </NavLink>
+      <article className={`problem-card ${accepted ? "accepted" : ""}`} key={problem.id}>
+        <div>
+          <div className="problem-card-topline">
+            <span className={`difficulty ${problem.difficulty}`}>{problem.difficulty}</span>
+            <span className={`problem-state ${accepted ? "accepted" : ""}`}>
+              {accepted ? "已通过" : "待练习"}
+            </span>
+          </div>
+          <h4>{problem.title}</h4>
+          <p>{problem.focus}</p>
+        </div>
+        <NavLink className={`problem-action ${accepted ? "accepted" : ""}`} to={`/problems/${problem.id}`}>
+          {accepted ? <CheckCircle2 size={16} /> : <FlaskConical size={16} />}
+          {accepted ? "查看题目" : "开始练习"}
+        </NavLink>
+      </article>
     );
   });
 
@@ -427,94 +564,186 @@ function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
           </div>
         )}
 
-        {hasInteractiveLab && (
-          <div className="lesson-media-switch" aria-label="学习方式">
-            <button
-              type="button"
-              className={mediaMode === "interactive" ? "active" : ""}
-              aria-pressed={mediaMode === "interactive"}
-              onClick={() => setMediaMode("interactive")}
-            >
-              <FlaskConical size={17} />
-              互动实验
-              <span>推荐</span>
-            </button>
-            <button
-              type="button"
-              className={mediaMode === "video" ? "active" : ""}
-              aria-pressed={mediaMode === "video"}
-              onClick={() => setMediaMode("video")}
-            >
-              <PlayCircle size={17} />
-              视频讲解
+        <nav className="lesson-path" aria-label="本节学习路径">
+          {sectionList.map((sectionId, index) => {
+            const meta = LESSON_SECTION_META[sectionId];
+            const SectionIcon = meta.icon;
+            const passed = isSectionPassed(sectionId);
+            const isActive = activeSection === sectionId;
+            const unlocked = isSectionUnlocked(sectionId);
+            const previousTitle = index > 0 ? LESSON_SECTION_META[sectionList[index - 1]].title : "";
+            return (
+              <button
+                type="button"
+                key={sectionId}
+                className={`lesson-path-item ${isActive ? "active" : ""} ${passed ? "passed" : ""} ${
+                  unlocked ? "" : "locked"
+                }`}
+                disabled={!unlocked}
+                aria-current={isActive ? "step" : undefined}
+                title={unlocked ? `前往：${meta.title}` : `完成「${previousTitle}」后解锁`}
+                onClick={() => goToSection(sectionId)}
+              >
+                <span className="lesson-path-icon">
+                  {passed ? (
+                    <CheckCircle2 size={18} />
+                  ) : unlocked ? (
+                    <SectionIcon size={18} />
+                  ) : (
+                    <Lock size={15} />
+                  )}
+                </span>
+                <span className="lesson-path-label">{meta.title}</span>
+                <span className="lesson-path-index">{index + 1}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {showGuidance && nextSection && (
+          <div className="lesson-path-guidance" role="status">
+            <Sparkles size={18} />
+            <span>
+              已完成「{LESSON_SECTION_META[activeSection].title}」，接下来：「
+              {LESSON_SECTION_META[nextSection].title}」
+            </span>
+            <button type="button" onClick={() => goToSection(nextSection)}>
+              进入下一部分
+              <ArrowRight size={16} />
             </button>
           </div>
         )}
 
-        {hasInteractiveLab && mediaMode === "interactive" ? (
-          <Suspense
-            fallback={
-              <div className="interactive-lab-loading" role="status">
-                <FlaskConical size={26} />
-                <strong>正在启动 PixiJS 互动实验…</strong>
-              </div>
-            }
-          >
-            {lesson.id === "selection-sort" ? (
-              <SelectionSortGuidedExperience
-                videoUrl={lesson.videoUrl}
-                previewImage={lesson.previewImage}
-              />
-            ) : (
-              <BubbleSortGuidedExperience
-                videoUrl={lesson.videoUrl}
-                previewImage={lesson.previewImage}
-              />
-            )}
-          </Suspense>
-        ) : (
-          <div className="video-panel">
-            {lesson.videoUrl ? (
-              <video
-                controls
-                preload="metadata"
-                autoPlay={settings.autoplayVideo}
-                muted={settings.autoplayVideo}
-                poster={lesson.previewImage}
-                src={lesson.videoUrl}
-              />
-            ) : (
-              <div className="video-production-placeholder" role="status">
-                <PlayCircle size={42} />
-                <strong>可视化视频正在制作</strong>
-                <span>本课讲义、C++ 示例和练习已可学习，成片后将在此自动接入。</span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {isInteractiveFocus ? (
-          <details className="lesson-support-details">
-            <summary>本课讲义、完整代码与章节练习</summary>
-            <div>
+        <div ref={sectionContentRef} className="lesson-section-content">
+          {activeSection === "media" ? (
+            <Suspense
+              fallback={
+                <div className="interactive-lab-loading" role="status">
+                  <FlaskConical size={26} />
+                  <strong>正在启动 PixiJS 互动实验…</strong>
+                </div>
+              }
+            >
+              {lesson.id === "selection-sort" ? (
+                <SelectionSortGuidedExperience
+                  videoUrl={lesson.videoUrl}
+                  previewImage={lesson.previewImage}
+                  onComplete={handleMediaComplete}
+                />
+              ) : (
+                <BubbleSortGuidedExperience
+                  videoUrl={lesson.videoUrl}
+                  previewImage={lesson.previewImage}
+                  onComplete={handleMediaComplete}
+                />
+              )}
+            </Suspense>
+          ) : activeSection === "video" ? (
+            <div className="video-panel">
+              {lesson.videoUrl ? (
+                <video
+                  controls
+                  preload="metadata"
+                  autoPlay={settings.autoplayVideo}
+                  muted={settings.autoplayVideo}
+                  poster={lesson.previewImage}
+                  src={lesson.videoUrl}
+                  onEnded={handleVideoEnded}
+                />
+              ) : (
+                <div className="video-production-placeholder" role="status">
+                  <PlayCircle size={42} />
+                  <strong>可视化视频正在制作</strong>
+                  <span>本课讲义、C++ 示例和练习已可学习，成片后将在此自动接入。</span>
+                </div>
+              )}
+            </div>
+          ) : activeSection === "handout" ? (
+            <>
               {lessonSupport}
-              {chapterQuiz && (
+              <div className="lesson-section-actions">
+                <button type="button" className="lesson-section-primary" onClick={handleHandoutDone}>
+                  完成本部分，进入章节练习
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            </>
+          ) : activeSection === "practice" ? (
+            <>
+              <div className="lesson-practice-head">
+                <div>
+                  <h3>章节练习</h3>
+                  <p>在题目编辑器里完成并提交，获得 Accepted 后自动计入进度。</p>
+                </div>
+                <div className="lesson-practice-stats">
+                  <span>
+                    已通过
+                    <strong>
+                      {lessonProgress.acceptedProblems}/{lessonProgress.totalProblems}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+              <div className="problem-list">{problemCards}</div>
+              <div className="lesson-section-actions">
+                {lessonProgress.acceptedProblems > 0 ? (
+                  <button
+                    type="button"
+                    className="lesson-section-primary"
+                    onClick={() => goToSection("quiz")}
+                  >
+                    进入收束小测
+                    <ArrowRight size={16} />
+                  </button>
+                ) : (
+                  <span className="lesson-section-hint">先通过至少一道练习，再进入收束小测。</span>
+                )}
+              </div>
+            </>
+          ) : activeSection === "quiz" ? (
+            <>
+              {chapterQuiz ? (
                 <ChapterSummaryQuizPanel
                   quiz={chapterQuiz}
                   chapter={chapter}
                   progress={progress}
+                  onAllAnswered={handleQuizComplete}
                 />
-              )}
-            </div>
-          </details>
-        ) : (
-          <>
-            {lessonSupport}
-            {chapterQuiz && (
-              <ChapterSummaryQuizPanel quiz={chapterQuiz} chapter={chapter} progress={progress} />
-            )}
-          </>
-        )}
+              ) : null}
+              <div className="lesson-section-actions">
+                {isSectionPassed("quiz") ? (
+                  <button
+                    type="button"
+                    className="lesson-section-primary"
+                    onClick={() => goToSection("next")}
+                  >
+                    进入下一课
+                    <ArrowRight size={16} />
+                  </button>
+                ) : (
+                  <span className="lesson-section-hint">答完全部小测题目后，即可进入下一课。</span>
+                )}
+              </div>
+            </>
+          ) : (
+            <section className="lesson-next-card" aria-label="下一部分">
+              <div className="lesson-next-card-icon">
+                <Trophy size={28} />
+              </div>
+              <p className="eyebrow">本课学习完成</p>
+              <h3>{nextLesson ? `下一课：${nextLesson.title}` : "看看你的学习成果"}</h3>
+              <p>
+                {nextLesson
+                  ? `你已经完成了「${lesson.title}」，可以继续学习「${nextLesson.title}」。`
+                  : "本课是当前课程的最后一课，去统计看板回顾全部进度。"}
+              </p>
+              <NavLink className="lesson-next-link" to={recommendedPath}>
+                {recommendedLabel}
+                <ArrowRight size={18} />
+              </NavLink>
+            </section>
+          )}
+        </div>
       </section>
 
       <aside className={`practice-panel ${isLessonFocus ? "practice-panel--focus-hidden" : ""}`}>
@@ -523,38 +752,14 @@ function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
           <h3>课时</h3>
         </div>
 
-        <div className="lesson-switch-list">
-          {lessonSwitches}
-        </div>
+        <div className="lesson-switch-list">{lessonSwitches}</div>
 
         <div className="section-title">
           <ListChecks size={18} />
           <h3>练习</h3>
         </div>
 
-        <div className="problem-list">
-          {lesson.problems.map((problem) => {
-            const accepted = Boolean(progress.acceptedProblems[problem.id]);
-            return (
-              <article className={`problem-card ${accepted ? "accepted" : ""}`} key={problem.id}>
-                <div>
-                  <div className="problem-card-topline">
-                    <span className={`difficulty ${problem.difficulty}`}>{problem.difficulty}</span>
-                    <span className={`problem-state ${accepted ? "accepted" : ""}`}>
-                      {accepted ? "已通过" : "待练习"}
-                    </span>
-                  </div>
-                  <h4>{problem.title}</h4>
-                  <p>{problem.focus}</p>
-                </div>
-                <NavLink className={`problem-action ${accepted ? "accepted" : ""}`} to={`/problems/${problem.id}`}>
-                  {accepted ? <CheckCircle2 size={16} /> : <FlaskConical size={16} />}
-                  {accepted ? "查看题目" : "开始练习"}
-                </NavLink>
-              </article>
-            );
-          })}
-        </div>
+        <div className="problem-list">{problemCards}</div>
 
         <div className="progress-box">
           <div>
@@ -580,7 +785,6 @@ function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
             <ChevronRight size={16} />
           </NavLink>
         </div>
-
       </aside>
     </div>
   );
@@ -590,10 +794,12 @@ function ChapterSummaryQuizPanel({
   quiz,
   chapter,
   progress,
+  onAllAnswered,
 }: {
   quiz: ChapterSummaryQuiz;
   chapter: Chapter;
   progress: LearningProgress;
+  onAllAnswered?: () => void;
 }) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const chapterSummary = summarizeChapterProgress(chapter, progress);
@@ -610,6 +816,19 @@ function ChapterSummaryQuizPanel({
   }, [chapter]);
   const answeredCount = quiz.questions.filter((question) => answers[question.id]).length;
   const correctCount = quiz.questions.filter((question) => answers[question.id] === question.answer).length;
+
+  const allAnsweredRef = useRef(false);
+  useEffect(() => {
+    const allAnswered = answeredCount === quiz.questions.length && quiz.questions.length > 0;
+    if (allAnswered) {
+      if (!allAnsweredRef.current) {
+        allAnsweredRef.current = true;
+        onAllAnswered?.();
+      }
+    } else {
+      allAnsweredRef.current = false;
+    }
+  }, [answeredCount, onAllAnswered, quiz.questions.length]);
 
   return (
     <section className="chapter-summary-panel" aria-label={quiz.title}>

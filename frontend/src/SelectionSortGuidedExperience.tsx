@@ -11,6 +11,7 @@ type GuidedPhase = "video" | "handoff" | "interactive";
 type SelectionSortGuidedExperienceProps = {
   videoUrl?: string;
   previewImage?: string;
+  onComplete?: () => void;
 };
 
 const HANDOFF_DURATION_MS = 1300;
@@ -18,6 +19,7 @@ const HANDOFF_DURATION_MS = 1300;
 export default function SelectionSortGuidedExperience({
   videoUrl = SELECTION_SORT_VIDEO_URL,
   previewImage,
+  onComplete,
 }: SelectionSortGuidedExperienceProps) {
   const [phase, setPhase] = useState<GuidedPhase>("video");
   const [videoError, setVideoError] = useState(false);
@@ -128,7 +130,7 @@ export default function SelectionSortGuidedExperience({
             <PlayCircle size={18} />
             <span>现在由你接手：扫描右侧数字，找到本轮最小值，再把它拖到左边目标。</span>
           </div>
-          <InteractiveSelectionSortV2 initialValues={SELECTION_SORT_DEMO_VALUES} />
+          <InteractiveSelectionSortV2 initialValues={SELECTION_SORT_DEMO_VALUES} onComplete={onComplete} />
           <button type="button" className="bubble-guided-replay" onClick={restartVideo}>
             <RotateCcw size={17} />
             再看一遍视频
