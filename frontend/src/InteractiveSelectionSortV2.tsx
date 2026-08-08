@@ -567,6 +567,8 @@ export default function InteractiveSelectionSortV2({
   const codeMonacoRef = useRef<MonacoApi | null>(null);
   const codeDecorationIdsRef = useRef<string[]>([]);
   const [codeEditorMounted, setCodeEditorMounted] = useState(false);
+  const [codeEditorHeight, setCodeEditorHeight] = useState(() => SELECTION_SORT_CODE_LINES.length * 18 + 18);
+  const codeContentSizeDisposableRef = useRef<{ dispose: () => void } | null>(null);
 
   useEffect(() => {
     setSpeedDelay(defaultSpeedDelay);
@@ -992,6 +994,20 @@ export default function InteractiveSelectionSortV2({
     codeEditorRef.current = editor;
     codeMonacoRef.current = monaco;
     setCodeEditorMounted(true);
+    // 代码量不大，按实际内容高度全部铺开，避免右侧出现滚动条。
+    const updateHeight = () => {
+      setCodeEditorHeight(editor.getContentHeight() + 2);
+    };
+    updateHeight();
+    codeContentSizeDisposableRef.current?.dispose();
+    codeContentSizeDisposableRef.current = editor.onDidContentSizeChange(updateHeight);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      codeContentSizeDisposableRef.current?.dispose();
+      codeContentSizeDisposableRef.current = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -1159,7 +1175,7 @@ export default function InteractiveSelectionSortV2({
             <div className="bubble-v2-code-label">代码正在做什么（黄色高亮行）</div>
             <div className="bubble-v2-monaco-editor">
               <Editor
-                height="250px"
+                height={codeEditorHeight}
                 language="cpp"
                 theme={settings.theme === "dark" ? "bubble-dark" : "bubble-light"}
                 value={SELECTION_SORT_CODE_LINES.join("\n")}

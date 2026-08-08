@@ -4,6 +4,7 @@ logs/
 
 media/texts/
 media/videos/**/partial_movie_files/
+media/videos/**/*.hls/
 
 backend/app/.judge_runs/
 backend/.judge_runs/
@@ -20,3 +21,14 @@ frontend/vite-dev.*
 !.env.example
 
 .claude/settings.local.json
+# Hydro OJ 独立部署（oj/）
+oj/data/
+oj/.judge_password
+oj/.admin_password
+# 本地临时产物
+.playwright-cli/
+scripts/*.log
+media/videos/**/*.mp4.locked-backup
+
+# Hydro OJ 判题认证（含密码，不提交）
+oj/judge/judge.yaml

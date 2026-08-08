@@ -591,6 +591,7 @@ h1 {
 
 .lesson-heading {
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 18px;
   margin-bottom: 18px;
@@ -604,6 +605,7 @@ h1 {
 
 .lesson-heading p:last-child {
   max-width: 720px;
+  margin-bottom: 0;
   color: var(--muted);
   line-height: 1.7;
 }
@@ -710,6 +712,10 @@ h1 {
   font-size: 13px;
 }
 
+.notes-grid article .concept-band {
+  padding: 16px 0 0;
+}
+
 .notes-grid {
   display: grid;
   grid-template-columns: minmax(260px, 0.75fr) minmax(360px, 1.25fr);
@@ -750,11 +756,24 @@ h1 {
   margin: 0;
   max-height: 430px;
   padding: 16px;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #172033;
-  color: #e9eef8;
+  background: var(--paper);
+  color: var(--ink);
   font-size: 14px;
-  line-height: 1.55;
+  line-height: 1.6;
+}
+
+.code-block-monaco {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.code-block-monaco .monaco-editor,
+.code-block-monaco .monaco-editor .overflow-guard {
+  border-radius: 7px;
 }
 
 .practice-panel {
@@ -891,16 +910,43 @@ h1 {
 
 .problem-list {
   display: grid;
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .problem-card {
-  display: grid;
-  gap: 14px;
-  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  min-width: 0;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--paper);
+  min-height: 170px;
+}
+
+.problem-card > div:first-child {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.problem-card h4 {
+  margin-bottom: 8px;
+  font-size: 17px;
+}
+
+.problem-card p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.problem-action {
+  margin-top: auto;
 }
 
 .problem-card.accepted {
@@ -1066,8 +1112,7 @@ h1 {
   color: var(--green);
 }
 
-.summary-quiz,
-.review-pack-list {
+.summary-quiz {
   display: grid;
   gap: 12px;
 }
@@ -1185,29 +1230,52 @@ h1 {
   margin-top: 2px;
 }
 
-.review-pack {
+.review-packs {
   display: grid;
-  gap: 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
 
-.review-pack > span {
-  color: var(--ink);
-  font-weight: 900;
+.review-pack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  min-width: 0;
+  min-height: 170px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.review-pack > div:first-child {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.review-pack h4 {
+  margin-bottom: 8px;
+  font-size: 17px;
 }
 
 .review-pack p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   margin-bottom: 0;
   color: var(--muted);
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 .review-links {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  margin-top: auto;
 }
 
 .review-link {
@@ -1768,6 +1836,80 @@ h1 {
   padding: 24px;
 }
 
+.problem-statement {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.problem-statement .statement-block {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.problem-statement .statement-block h3 {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.problem-statement .statement-block p {
+  margin: 0;
+  line-height: 1.7;
+}
+
+.statement-block pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0f1626;
+  color: #e9eef8;
+  font-family: Consolas, "Cascadia Code", monospace;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sample-list {
+  display: grid;
+  gap: 12px;
+}
+
+.sample-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sample-col {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sample-caption {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+[data-theme="dark"] .statement-block pre {
+  background: #0b1120;
+  border-color: #2d3950;
+}
+
+@media (max-width: 720px) {
+  .sample-cols {
+    grid-template-columns: 1fr;
+  }
+}
 .result-panel {
   position: sticky;
   top: 20px;
@@ -5689,6 +5831,24 @@ h1 {
   color: var(--muted);
 }
 
+.lesson-challenge-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lesson-challenge-title h3 {
+  margin: 0;
+}
+
+.lesson-challenge-title svg {
+  color: #b45309;
+}
+
+[data-theme="dark"] .lesson-challenge-title svg {
+  color: #fbbf24;
+}
+
 .lesson-practice-stats span {
   display: inline-flex;
   align-items: baseline;
@@ -6330,4 +6490,307 @@ h1 {
   background: #3b2a12;
   color: #fde68a;
   font-size: 13px;
+}
+
+
+/* Chapter practice cards: three per row, content-sized */
+@media (max-width: 920px) {
+  .problem-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .problem-list {
+    grid-template-columns: 1fr;
+  }
+
+  .problem-card {
+    min-height: 170px;
+  }
+}
+
+@media (max-width: 920px) {
+  .review-packs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .review-packs {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* ---- Interactive quiz: one question at a time ---- */
+.quiz-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.quiz-nav-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.quiz-nav-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.quiz-nav-button.primary {
+  border-color: #8fbba8;
+  background: #17684e;
+  color: #ffffff;
+}
+
+.quiz-nav-placeholder {
+  display: inline-flex;
+  min-width: 72px;
+  min-height: 36px;
+}
+
+.quiz-nav-hint {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #fff1f2;
+  color: #b23a48;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.quiz-progress-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quiz-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  transition: background 150ms ease, transform 150ms ease;
+}
+
+.quiz-dot.active {
+  transform: scale(1.35);
+  background: #17684e;
+}
+
+.quiz-dot.answered {
+  background: #8fc3a5;
+}
+
+[data-theme="dark"] .quiz-dot {
+  background: #2b3b58;
+}
+
+[data-theme="dark"] .quiz-dot.active {
+  background: #52d49c;
+}
+
+[data-theme="dark"] .quiz-dot.answered {
+  background: #2f6a52;
+}
+
+.quiz-complete-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #b9d8c5;
+  border-radius: 8px;
+  background: #eef7f1;
+  color: #12664d;
+  font-weight: 800;
+}
+
+.quiz-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid #b9d8c5;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #12664d;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+
+/* Lesson directory picker: smooth open/close */
+.lesson-focus-picker {
+  animation: lesson-picker-in 160ms ease-out;
+  transform-origin: top center;
+}
+
+.lesson-focus-picker.closing {
+  animation: lesson-picker-out 140ms ease-in forwards;
+}
+
+@keyframes lesson-picker-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lesson-picker-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+
+/* Review pack: same template as the chapter practice section above */
+.review-pack-list {
+  margin-top: 24px;
+}
+
+.review-pack-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.review-pack-head h3 {
+  margin: 0;
+}
+
+.review-pack-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+
+/* ============================================================
+   Light theme: buttons must stay light (no dark-background,
+   light-text buttons). These overrides apply only when the app
+   is in light theme; the base rules below remain for dark theme.
+   ============================================================ */
+
+/* Interactive lab (bubble/selection v2): head action buttons */
+[data-theme="light"] .bubble-v2-head-actions button {
+  color: #17233f;
+  background: #eef3fb;
+  border: 1px solid #c5d2e6;
+}
+
+[data-theme="light"] .bubble-v2-head-actions button:hover {
+  color: #163c66;
+  background: #e0ebf8;
+  border-color: #7fa5ce;
+}
+
+/* Guided experience: replay / restart buttons */
+[data-theme="light"] .bubble-guided-video-actions button,
+[data-theme="light"] .bubble-guided-replay {
+  color: #17233f;
+  background: #ffffff;
+  border: 1px solid #c5d2e6;
+}
+
+[data-theme="light"] .bubble-guided-video-actions button:hover,
+[data-theme="light"] .bubble-guided-replay:hover {
+  background: #eef3fb;
+  border-color: #7fa5ce;
+}
+
+/* Problem editor toolbar buttons */
+[data-theme="light"] .editor-toolbar button,
+[data-theme="light"] .editor-toolbar .secondary-button {
+  border: 1px solid #c5d2e6;
+  background: #eef3fb;
+  color: #17233f;
+}
+
+[data-theme="light"] .editor-toolbar .primary-button {
+  border: 1px solid #8fc3a5;
+  background: #d9efe3;
+  color: #0e5f47;
+}
+
+/* Settings: create-account button */
+[data-theme="light"] .settings-account-create {
+  border: 1px solid #8fc3a5;
+  background: #d9efe3;
+  color: #0e5f47;
+}
+
+/* Quiz: primary navigation button */
+[data-theme="light"] .quiz-nav-button.primary {
+  border: 1px solid #8fc3a5;
+  background: #d9efe3;
+  color: #0e5f47;
+}
+
+/* Lesson complete / accepted badges */
+[data-theme="light"] .complete-button.done,
+[data-theme="light"] .accepted-badge {
+  border: 1px solid #8fc3a5;
+  background: #d9efe3;
+  color: #0e5f47;
+}
+
+/* Next-lesson link (styled as a button) */
+[data-theme="light"] .lesson-next-link {
+  background: #d9efe3;
+  color: #0e5f47;
+}
+
+[data-theme="light"] .lesson-next-link:hover {
+  background: #c9e8d6;
+}
+
+/* Generate agent: finish-state button */
+[data-theme="light"] .generate-finish button {
+  border: 1px solid #c5d2e6;
+  background: #eef3fb;
+  color: #17233f;
+}
+
+[data-theme="light"] .generate-finish button:hover {
+  background: #e0ebf8;
+}
+
+/* Legacy media switch active tab (kept consistent if reused) */
+[data-theme="light"] .lesson-media-switch button.active {
+  border: 1px solid #eab308;
+  background: #fff6df;
+  color: #7a430b;
 }

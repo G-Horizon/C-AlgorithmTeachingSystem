@@ -1024,6 +1024,90 @@ PROBLEMS: dict[str, Problem] = {
             TestCase(input="7\n7 1 6 2 5 3 4\n", output="1 2 3 4 5 6 7\n", hidden=True),
         ],
     ),
+
+    "bubble-sort-passes": Problem(
+        id="bubble-sort-passes",
+        title="统计冒泡轮数",
+        difficulty="进阶",
+        tags=["排序", "冒泡排序", "提前结束", "过程计数"],
+        statement=(
+            "给定 n 个整数，使用带 changed 标记的优化冒泡排序从小到大排序："
+            "每一轮从左到右比较相邻元素，如果本轮发生过交换就继续下一轮，"
+            "如果整轮都没有交换就提前停止。请输出外层循环实际执行的轮数。"
+        ),
+        input_format="第一行一个整数 n。第二行包含 n 个整数。",
+        output_format="一行一个整数，表示优化冒泡排序实际执行的轮数。",
+        constraints="2 <= n <= 5000，整数范围在 [-10^9, 10^9] 内。",
+        samples=[
+            TestCase(
+                input="5\n5 1 4 2 8\n",
+                output="3\n",
+            )
+        ],
+        tests=[
+            TestCase(input="5\n5 1 4 2 8\n", output="3\n"),
+            TestCase(input="4\n1 2 3 4\n", output="1\n", hidden=True),
+            TestCase(input="4\n4 3 2 1\n", output="3\n", hidden=True),
+            TestCase(input="5\n2 1 3 4 5\n", output="2\n", hidden=True),
+            TestCase(input="7\n7 1 6 2 5 3 4\n", output="4\n", hidden=True),
+            TestCase(input="10\n10 9 8 7 6 5 4 3 2 1\n", output="9\n", hidden=True),
+        ],
+    ),
+    "bubble-sort-stable-index": Problem(
+        id="bubble-sort-stable-index",
+        title="稳定排序输出原下标",
+        difficulty="进阶",
+        tags=["排序", "稳定性", "结构体", "下标映射"],
+        statement=(
+            "给定 n 个整数，可能含有重复值。请按从小到大的顺序稳定排序："
+            "值相等的元素必须保持它们在输入中的先后顺序。"
+            "输出稳定排序后每个元素在原数组中的下标（从 1 开始）。"
+        ),
+        input_format="第一行一个整数 n。第二行包含 n 个整数。",
+        output_format="一行 n 个整数，表示稳定排序后每个元素在原数组中的下标，数字之间用一个空格分隔。",
+        constraints="1 <= n <= 1000，整数范围在 [-10^9, 10^9] 内。",
+        samples=[
+            TestCase(
+                input="5\n3 1 2 3 1\n",
+                output="2 5 3 1 4\n",
+            )
+        ],
+        tests=[
+            TestCase(input="5\n3 1 2 3 1\n", output="2 5 3 1 4\n"),
+            TestCase(input="4\n2 2 2 2\n", output="1 2 3 4\n", hidden=True),
+            TestCase(input="3\n1 2 3\n", output="1 2 3\n", hidden=True),
+            TestCase(input="4\n4 3 2 1\n", output="4 3 2 1\n", hidden=True),
+            TestCase(input="6\n5 3 5 3 1 1\n", output="5 6 2 4 1 3\n", hidden=True),
+            TestCase(input="3\n-1 -2 -1\n", output="2 1 3\n", hidden=True),
+        ],
+    ),
+    "bubble-sort-inversions": Problem(
+        id="bubble-sort-inversions",
+        title="相邻交换的最少次数",
+        difficulty="进阶",
+        tags=["排序", "逆序对", "相邻交换", "计数"],
+        statement=(
+            "给定 n 个整数，每次只能交换相邻的两个数。"
+            "请计算把数组从小到大排好至少需要多少次交换。"
+            "这个次数等于数组中的逆序对数量：满足 i < j 且 a[i] > a[j] 的 (i, j) 的个数。"
+        ),
+        input_format="第一行一个整数 n。第二行包含 n 个整数。",
+        output_format="一行一个整数，表示最少相邻交换次数。",
+        constraints="1 <= n <= 2000，整数范围在 [-10^9, 10^9] 内。",
+        samples=[
+            TestCase(
+                input="5\n5 1 4 2 8\n",
+                output="4\n",
+            )
+        ],
+        tests=[
+            TestCase(input="5\n5 1 4 2 8\n", output="4\n"),
+            TestCase(input="4\n1 2 3 4\n", output="0\n", hidden=True),
+            TestCase(input="4\n4 3 2 1\n", output="6\n", hidden=True),
+            TestCase(input="6\n3 3 2 1 2 1\n", output="11\n", hidden=True),
+            TestCase(input="5\n5 4 3 2 1\n", output="10\n", hidden=True),
+        ],
+    ),
     "selection-sort-basic": Problem(
         id="selection-sort-basic",
         title="手写选择排序",

@@ -1,6 +1,7 @@
 import { Hand, PlayCircle, RotateCcw, SkipForward } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import InteractiveSelectionSortV2 from "./InteractiveSelectionSortV2";
+import StreamingVideo from "./StreamingVideo";
 import {
   SELECTION_SORT_DEMO_VALUES,
   SELECTION_SORT_VIDEO_URL,
@@ -94,7 +95,7 @@ export default function SelectionSortGuidedExperience({
 
       {phase !== "interactive" ? (
         <div className="bubble-guided-video-shell">
-          <video
+          <StreamingVideo
             ref={videoRef}
             autoPlay
             controls

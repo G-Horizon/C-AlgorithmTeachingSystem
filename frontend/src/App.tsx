@@ -42,14 +42,16 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Navigate, NavLink, Route, Routes, useLocation, useParams } from "react-router-dom";
-import { chapters, findProblem, firstLessonPath, type Chapter, type Lesson } from "./data/curriculum";
+import { chapters, findProblem, firstLessonPath, type Chapter, type Lesson, type Problem } from "./data/curriculum";
 import { useAppSettings } from "./ThemeContext";
 import { MarkdownText } from "./MarkdownText";
+import StreamingVideo from "./StreamingVideo";
 import { progressKey } from "./accounts";
 import { useAccountApi } from "./AccountContext";
 import {
   getChapterSummaryQuiz,
   getProblemGuide,
+  type ChapterReviewPack,
   type ChapterSummaryQuiz,
   type ProblemGuide,
 } from "./data/support";
@@ -292,6 +294,7 @@ function App() {
                 <LessonPage
                   progress={learning.progress}
                   onSetLessonComplete={learning.setLessonComplete}
+                  onUpdateLessonSections={learning.updateLessonSections}
                 />
               }
             />
@@ -336,7 +339,28 @@ function ChapterPlaceholder() {
 }
 
 
-type LessonSectionId = "media" | "video" | "handout" | "practice" | "quiz" | "next";
+type LessonSectionId = "media" | "video" | "handout" | "practice" | "quiz" | "challenge" | "next";
+
+const LESSON_SECTION_IDS: readonly LessonSectionId[] = ["media", "video", "handout", "practice", "quiz", "challenge", "next"];
+
+type LessonSectionsState = {
+  active: LessonSectionId;
+  passed: LessonSectionId[];
+};
+
+/** Return the stored section state only when it is valid for this lesson's section list. */
+function validStoredSections(
+  stored: LessonSectionsState | undefined,
+  sectionList: LessonSectionId[],
+): LessonSectionsState | null {
+  if (!stored || !sectionList.includes(stored.active)) {
+    return null;
+  }
+  return {
+    active: stored.active,
+    passed: stored.passed.filter((id) => sectionList.includes(id)),
+  };
+}
 
 const LESSON_SECTION_META: Record<LessonSectionId, { title: string; icon: LucideIcon }> = {
   media: { title: "演示与互动", icon: FlaskConical },
@@ -344,40 +368,167 @@ const LESSON_SECTION_META: Record<LessonSectionId, { title: string; icon: Lucide
   handout: { title: "讲义与代码", icon: BookOpen },
   practice: { title: "章节练习", icon: ListChecks },
   quiz: { title: "收束小测", icon: ClipboardCheck },
+  challenge: { title: "实战演练", icon: Target },
   next: { title: "下一课", icon: ArrowRight },
 };
 
 type LessonPageProps = {
   progress: LearningProgress;
   onSetLessonComplete: (lessonId: string, complete: boolean) => void;
+  onUpdateLessonSections: (lessonId: string, state: LessonSectionsState) => void;
 };
 
-﻿function LessonPage({ progress, onSetLessonComplete }: LessonPageProps) {
+﻿function LessonCodeBlock({ code }: { code: string }) {
+  const { settings } = useAppSettings();
+  const normalized = useMemo(
+    () => code.replace(/\n{3,}/g, "\n\n").replace(/^\n+|\n+$/g, ""),
+    [code],
+  );
+  const lineCount = useMemo(() => normalized.split("\n").length, [normalized]);
+  const editorHeight = useMemo(() => Math.min(30 + lineCount * 22, 460), [lineCount]);
+  return (
+    <div className="code-block-monaco">
+      <Editor
+        height={editorHeight}
+        language="cpp"
+        theme={settings.theme === "dark" ? "bubble-dark" : "bubble-light"}
+        value={normalized}
+        loading={<div className="editor-loading">代码加载中...</div>}
+        options={{
+          automaticLayout: true,
+          fontFamily: 'Consolas, "Cascadia Code", monospace',
+          fontSize: 13,
+          lineHeight: 22,
+          insertSpaces: true,
+          lineNumbers: "on",
+          minimap: { enabled: false },
+          readOnly: true,
+          renderLineHighlight: "none",
+          scrollBeyondLastLine: false,
+          scrollbar: { vertical: "hidden", horizontal: "auto" },
+          tabSize: 4,
+          wordWrap: "off",
+        }}
+      />
+    </div>
+  );
+}
+
+function LessonPage({
+  progress,
+  onSetLessonComplete,
+  onUpdateLessonSections,
+}: LessonPageProps) {
   const { settings } = useAppSettings();
   const { chapterId, lessonId } = useParams();
   const chapter = chapters.find((item) => item.id === chapterId) ?? chapters[1];
   const lesson = chapter.lessons.find((item) => item.id === lessonId) ?? chapter.lessons[0];
   const hasInteractiveLab = lesson.id === "bubble-sort" || lesson.id === "selection-sort";
   const firstSection: LessonSectionId = hasInteractiveLab ? "media" : "video";
-  const [lessonPickerOpen, setLessonPickerOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState<LessonSectionId>(firstSection);
-  const [passedSections, setPassedSections] = useState<Set<LessonSectionId>>(() => new Set());
+  const sectionList = useMemo<LessonSectionId[]>(() => {
+    const base: LessonSectionId[] = [firstSection, "handout", "practice", "quiz"];
+    const hasChallenge = (lesson.challengeProblems?.length ?? 0) > 0;
+    return hasChallenge ? [...base, "challenge", "next"] : [...base, "next"];
+  }, [firstSection, lesson.challengeProblems]);
   const sectionContentRef = useRef<HTMLDivElement>(null);
 
-  const sectionList = useMemo<LessonSectionId[]>(
-    () => [firstSection, "handout", "practice", "quiz", "next"],
-    [firstSection],
-  );
+  // Keep the latest progress handy so switching lessons restores the saved
+  // section state without re-running on every progress update.
+  const progressRef = useRef(progress);
+  useEffect(() => {
+    progressRef.current = progress;
+  }, [progress]);
+
+  const restoredSections = validStoredSections(progress.lessonSections?.[lesson.id], sectionList);
+
+  const [lessonPickerOpen, setLessonPickerOpen] = useState(false);
+  const [lessonPickerClosing, setLessonPickerClosing] = useState(false);
+  const pickerRef = useRef<HTMLDivElement | null>(null);
+
+  const closeLessonPicker = useCallback(() => {
+    if (!lessonPickerOpen) {
+      return;
+    }
+    setLessonPickerClosing(true);
+    window.setTimeout(() => {
+      setLessonPickerOpen(false);
+      setLessonPickerClosing(false);
+    }, 150);
+  }, [lessonPickerOpen]);
+
+  const toggleLessonPicker = useCallback(() => {
+    if (lessonPickerOpen) {
+      closeLessonPicker();
+    } else {
+      setLessonPickerClosing(false);
+      setLessonPickerOpen(true);
+    }
+  }, [lessonPickerOpen, closeLessonPicker]);
 
   useEffect(() => {
+    if (!lessonPickerOpen) {
+      return;
+    }
+    const handlePointerDown = (event: MouseEvent) => {
+      const el = pickerRef.current;
+      if (el && !el.contains(event.target as Node)) {
+        closeLessonPicker();
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [lessonPickerOpen, closeLessonPicker]);
+
+  const [activeSection, setActiveSection] = useState<LessonSectionId>(
+    () => restoredSections?.active ?? firstSection,
+  );
+  const [passedSections, setPassedSections] = useState<Set<LessonSectionId>>(
+    () => new Set(restoredSections?.passed ?? []),
+  );
+
+  // When switching lessons in place, restore that lesson's saved section state.
+  useEffect(() => {
     setLessonPickerOpen(false);
-    setActiveSection(firstSection);
-    setPassedSections(new Set());
-  }, [chapterId, lessonId, firstSection]);
+    setLessonPickerClosing(false);
+    const stored = validStoredSections(progressRef.current.lessonSections?.[lesson.id], sectionList);
+    setActiveSection(stored?.active ?? firstSection);
+    setPassedSections(new Set(stored?.passed ?? []));
+  }, [chapterId, lessonId, firstSection, sectionList, lesson.id]);
+
+  // Persist active section + passed sections so returning from a problem
+  // does not reset the learning path and force re-watching the video.
+  useEffect(() => {
+    onUpdateLessonSections(lesson.id, {
+      active: activeSection,
+      passed: Array.from(passedSections),
+    });
+  }, [lesson.id, activeSection, passedSections, onUpdateLessonSections]);
 
   const lessonProgress = summarizeLessonProgress(lesson, progress);
+  const challengeProblems = useMemo(() => lesson.challengeProblems ?? [], [lesson.challengeProblems]);
+  const hasChallenge = challengeProblems.length > 0;
+  const challengeProgress = useMemo(
+    () => ({
+      totalProblems: challengeProblems.length,
+      acceptedProblems: challengeProblems.filter((problem) => progress.acceptedProblems[problem.id]).length,
+    }),
+    [challengeProblems, progress.acceptedProblems],
+  );
   const nextLessonPath = findNextLessonPath(chapter.id, lesson.id);
   const chapterQuiz = getChapterSummaryQuiz(chapter.id);
+  const chapterProblemById = useMemo(() => {
+    const next = new Map<string, { id: string; title: string }>();
+    chapter.lessons.forEach((lesson) => {
+      lesson.problems.forEach((problem) => {
+        if (!next.has(problem.id)) {
+          next.set(problem.id, { id: problem.id, title: problem.title });
+        }
+      });
+    });
+    return next;
+  }, [chapter]);
   const recommendedProblem = lesson.problems.find((problem) => !progress.acceptedProblems[problem.id]);
   const recommendedPath = recommendedProblem
     ? `/problems/${recommendedProblem.id}`
@@ -424,9 +575,12 @@ type LessonPageProps = {
       if (id === "practice") {
         return lessonProgress.acceptedProblems > 0;
       }
+      if (id === "challenge") {
+        return challengeProblems.length === 0 || challengeProgress.acceptedProblems > 0;
+      }
       return false;
     },
-    [lessonProgress.acceptedProblems, lessonProgress.completed, passedSections],
+    [challengeProblems, challengeProgress.acceptedProblems, lessonProgress.acceptedProblems, lessonProgress.completed, passedSections],
   );
 
   const isSectionUnlocked = useCallback(
@@ -503,12 +657,6 @@ type LessonPageProps = {
 
   const lessonSupport = (
     <>
-      <section className="concept-band" aria-label="核心概念">
-        {lesson.concepts.map((concept) => (
-          <span key={concept}>{concept}</span>
-        ))}
-      </section>
-
       <section className="notes-grid">
         <article>
           <div className="section-title">
@@ -520,6 +668,12 @@ type LessonPageProps = {
               <li key={step}>{step}</li>
             ))}
           </ol>
+
+          <section className="concept-band" aria-label="核心概念">
+            {lesson.concepts.map((concept) => (
+              <span key={concept}>{concept}</span>
+            ))}
+          </section>
         </article>
 
         <article>
@@ -527,9 +681,7 @@ type LessonPageProps = {
             <Code2 size={18} />
             <h3>C++ 代码</h3>
           </div>
-          <pre className="code-block">
-            <code>{lesson.code}</code>
-          </pre>
+          <LessonCodeBlock code={lesson.code} />
         </article>
       </section>
     </>
@@ -557,6 +709,30 @@ type LessonPageProps = {
     );
   });
 
+  const challengeProblemCards = challengeProblems.map((problem) => {
+    const accepted = Boolean(progress.acceptedProblems[problem.id]);
+    return (
+      <article className={`problem-card ${accepted ? "accepted" : ""}`} key={problem.id}>
+        <div>
+          <div className="problem-card-topline">
+            <span className={`difficulty ${problem.difficulty}`}>{problem.difficulty}</span>
+            <span className={`problem-state ${accepted ? "accepted" : ""}`}>
+              {accepted ? "已通过" : "待挑战"}
+            </span>
+          </div>
+          <h4>{problem.title}</h4>
+          <p>{problem.focus}</p>
+        </div>
+        <NavLink
+          className={`problem-action ${accepted ? "accepted" : ""}`}
+          to={`/problems/${problem.id}`}
+        >
+          {accepted ? <CheckCircle2 size={16} /> : <Trophy size={16} />}
+          {accepted ? "查看题目" : "开始挑战"}
+        </NavLink>
+      </article>
+    );
+  });
   return (
     <div
       className={`lesson-layout ${isLessonFocus ? "lesson-layout--lesson-focus" : ""} ${
@@ -564,6 +740,40 @@ type LessonPageProps = {
       }`}
     >
       <section className="lesson-main">
+        {isLessonFocus && (
+          <div ref={pickerRef} className="lesson-focus-toolbar">
+            <button
+              type="button"
+              className="lesson-focus-picker-toggle"
+              aria-controls="lesson-focus-picker"
+              aria-expanded={lessonPickerOpen}
+              onClick={toggleLessonPicker}
+            >
+              <BookOpen size={17} />
+              <span>课时目录</span>
+              <small>{chapter.lessons.length} 个小节</small>
+              <ChevronRight
+                size={17}
+                className={`lesson-focus-picker-chevron ${lessonPickerOpen ? "open" : ""}`}
+              />
+            </button>
+            {lessonPickerOpen && (
+              <div
+                id="lesson-focus-picker"
+                className={`lesson-focus-picker ${lessonPickerClosing ? "closing" : ""}`}
+              >
+                <div className="lesson-focus-picker-head">
+                  <strong>{chapter.title} · 小节</strong>
+                  <span>点击即可切换课时</span>
+                </div>
+                <nav className="lesson-switch-list" aria-label="本章小节">
+                  {lessonSwitches}
+                </nav>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="lesson-heading">
           <div>
             <p className="eyebrow">
@@ -588,36 +798,7 @@ type LessonPageProps = {
           </div>
         </div>
 
-        {isLessonFocus && (
-          <div className="lesson-focus-toolbar">
-            <button
-              type="button"
-              className="lesson-focus-picker-toggle"
-              aria-controls="lesson-focus-picker"
-              aria-expanded={lessonPickerOpen}
-              onClick={() => setLessonPickerOpen((current) => !current)}
-            >
-              <BookOpen size={17} />
-              <span>课时目录</span>
-              <small>{chapter.lessons.length} 个小节</small>
-              <ChevronRight
-                size={17}
-                className={`lesson-focus-picker-chevron ${lessonPickerOpen ? "open" : ""}`}
-              />
-            </button>
-            {lessonPickerOpen && (
-              <div id="lesson-focus-picker" className="lesson-focus-picker">
-                <div className="lesson-focus-picker-head">
-                  <strong>{chapter.title} · 小节</strong>
-                  <span>点击即可切换课时</span>
-                </div>
-                <nav className="lesson-switch-list" aria-label="本章小节">
-                  {lessonSwitches}
-                </nav>
-              </div>
-            )}
-          </div>
-        )}
+
 
         <nav className="lesson-path" aria-label="本节学习路径">
           {sectionList.map((sectionId, index) => {
@@ -696,7 +877,7 @@ type LessonPageProps = {
           ) : activeSection === "video" ? (
             <div className="video-panel">
               {lesson.videoUrl ? (
-                <video
+                <StreamingVideo
                   controls
                   preload="metadata"
                   autoPlay={settings.autoplayVideo}
@@ -740,6 +921,14 @@ type LessonPageProps = {
                 </div>
               </div>
               <div className="problem-list">{problemCards}</div>
+              {chapterQuiz && chapterQuiz.reviewPlan.length > 0 && (
+                <ReviewPackList
+                  reviewPlan={chapterQuiz.reviewPlan}
+                  problemById={chapterProblemById}
+                  title="回刷题包 · 基础巩固"
+                  note="比章节练习更简单，先回刷基础题建立信心"
+                />
+              )}
               <div className="lesson-section-actions">
                 {lessonProgress.acceptedProblems > 0 ? (
                   <button
@@ -770,13 +959,50 @@ type LessonPageProps = {
                   <button
                     type="button"
                     className="lesson-section-primary"
+                    onClick={() => goToSection(hasChallenge ? "challenge" : "next")}
+                  >
+                    {hasChallenge ? "进入实战演练" : "进入下一课"}
+                    <ArrowRight size={16} />
+                  </button>
+                ) : (
+                  <span className="lesson-section-hint">
+                    {hasChallenge ? "答完全部小测题目后，即可进入实战演练。" : "答完全部小测题目后，即可进入下一课。"}
+                  </span>
+                )}
+              </div>
+            </>
+          ) : activeSection === "challenge" ? (
+            <>
+              <div className="lesson-practice-head lesson-challenge-head">
+                <div>
+                  <div className="lesson-challenge-title">
+                    <Trophy size={20} />
+                    <h3>实战演练</h3>
+                  </div>
+                  <p>难度略高的竞赛进阶题，通过任意一题即可解锁「下一课」。</p>
+                </div>
+                <div className="lesson-practice-stats">
+                  <span>
+                    已通过
+                    <strong>
+                      {challengeProgress.acceptedProblems}/{challengeProgress.totalProblems}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+              <div className="problem-list">{challengeProblemCards}</div>
+              <div className="lesson-section-actions">
+                {isSectionPassed("challenge") ? (
+                  <button
+                    type="button"
+                    className="lesson-section-primary"
                     onClick={() => goToSection("next")}
                   >
                     进入下一课
                     <ArrowRight size={16} />
                   </button>
                 ) : (
-                  <span className="lesson-section-hint">答完全部小测题目后，即可进入下一课。</span>
+                  <span className="lesson-section-hint">通过至少一道实战演练题后，即可进入下一课。</span>
                 )}
               </div>
             </>
@@ -845,6 +1071,56 @@ type LessonPageProps = {
   );
 }
 
+function ReviewPackList({
+  reviewPlan,
+  problemById,
+  title = "回刷题包",
+  note,
+}: {
+  reviewPlan: ChapterReviewPack[];
+  problemById: Map<string, { id: string; title: string }>;
+  title?: string;
+  note?: string;
+}) {
+  const totalProblems = reviewPlan.reduce((sum, pack) => sum + pack.problemIds.length, 0);
+  return (
+    <section className="review-pack-list" aria-label={title}>
+      <div className="review-pack-head">
+        <div>
+          <h3>{title}</h3>
+          {note && <p>{note}</p>}
+        </div>
+        <div className="lesson-practice-stats">
+          <span>
+            共
+            <strong>{totalProblems}</strong>
+            题
+          </span>
+        </div>
+      </div>
+      <div className="review-packs">
+        {reviewPlan.map((pack) => (
+          <article className="review-pack" key={pack.title}>
+            <div>
+              <h4>{pack.title}</h4>
+              <p>{pack.description}</p>
+            </div>
+            <div className="review-links">
+              {pack.problemIds.map((problemId) => {
+                const problem = problemById.get(problemId);
+                return (
+                  <NavLink className="review-link" to={`/problems/${problemId}`} key={problemId}>
+                    {problem?.title ?? problemId}
+                  </NavLink>
+                );
+              })}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
 function ChapterSummaryQuizPanel({
   quiz,
   chapter,
@@ -857,130 +1133,183 @@ function ChapterSummaryQuizPanel({
   onAllAnswered?: () => void;
 }) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [confirmed, setConfirmed] = useState(false);
   const chapterSummary = summarizeChapterProgress(chapter, progress);
-  const problemById = useMemo(() => {
-    const next = new Map<string, { id: string; title: string }>();
-    chapter.lessons.forEach((lesson) => {
-      lesson.problems.forEach((problem) => {
-        if (!next.has(problem.id)) {
-          next.set(problem.id, { id: problem.id, title: problem.title });
-        }
-      });
-    });
-    return next;
-  }, [chapter]);
   const answeredCount = quiz.questions.filter((question) => answers[question.id]).length;
   const correctCount = quiz.questions.filter((question) => answers[question.id] === question.answer).length;
+  const currentQuestion = quiz.questions[currentIndex] ?? null;
+  const currentAnswered = Boolean(currentQuestion && answers[currentQuestion.id]);
+  const isLastQuestion = Boolean(currentQuestion && currentIndex === quiz.questions.length - 1);
+  const lastAnsweredCorrect = Boolean(
+    currentQuestion && isLastQuestion && answers[currentQuestion.id] === currentQuestion.answer,
+  );
+  const allAnswered = answeredCount === quiz.questions.length && quiz.questions.length > 0;
+  const quizComplete = allAnswered && confirmed;
 
-  const allAnsweredRef = useRef(false);
+  const completionFiredRef = useRef(false);
   useEffect(() => {
-    const allAnswered = answeredCount === quiz.questions.length && quiz.questions.length > 0;
-    if (allAnswered) {
-      if (!allAnsweredRef.current) {
-        allAnsweredRef.current = true;
+    const complete = allAnswered && confirmed;
+    if (complete) {
+      if (!completionFiredRef.current) {
+        completionFiredRef.current = true;
         onAllAnswered?.();
       }
     } else {
-      allAnsweredRef.current = false;
+      completionFiredRef.current = false;
     }
-  }, [answeredCount, onAllAnswered, quiz.questions.length]);
+  }, [allAnswered, confirmed, onAllAnswered]);
 
   return (
     <section className="chapter-summary-panel" aria-label={quiz.title}>
-      <div className="section-title">
-        <ClipboardCheck size={18} />
-        <h3>章节总结</h3>
-      </div>
-      <p className="chapter-summary-copy">{quiz.summary}</p>
-
-      <div className="chapter-summary-score">
-        <span>
-          章节进度
-          <strong>{chapterSummary.percent}%</strong>
-        </span>
-        <span>
-          小测结果
-          <strong>
-            {correctCount}/{quiz.questions.length}
-          </strong>
-        </span>
-      </div>
-
-      <div className="chapter-checklist">
-        {quiz.checklist.map((item) => (
-          <div key={item}>
-            <CheckCircle2 size={15} />
-            <span>{item}</span>
+      {quizComplete && (
+        <>
+          <div className="section-title">
+            <ClipboardCheck size={18} />
+            <h3>章节总结</h3>
           </div>
-        ))}
-      </div>
+          <p className="chapter-summary-copy">{quiz.summary}</p>
+
+          <div className="chapter-summary-score">
+            <span>
+              章节进度
+              <strong>{chapterSummary.percent}%</strong>
+            </span>
+            <span>
+              小测结果
+              <strong>
+                {correctCount}/{quiz.questions.length}
+              </strong>
+            </span>
+          </div>
+
+          <div className="chapter-checklist">
+            {quiz.checklist.map((item) => (
+              <div key={item}>
+                <CheckCircle2 size={15} />
+                <span>{item}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
 
       <div className="summary-quiz">
-        <div className="summary-quiz-head">
-          <strong>收束测验</strong>
-          <span>
-            {answeredCount}/{quiz.questions.length}
-          </span>
-        </div>
-        {quiz.questions.map((question, index) => {
-          const selected = answers[question.id];
-          return (
-            <div className="quiz-question" key={question.id}>
-              <p>
-                {index + 1}. {question.prompt}
-              </p>
-              <div className="quiz-options">
-                {question.options.map((option) => {
-                  const isSelected = selected === option.id;
-                  const isCorrectChoice = Boolean(selected) && option.id === question.answer;
-                  const isWrongSelected = isSelected && selected !== question.answer;
-                  return (
-                    <button
-                      type="button"
-                      className={`quiz-option ${isSelected ? "selected" : ""} ${
-                        isCorrectChoice ? "correct" : ""
-                      } ${isWrongSelected ? "wrong" : ""}`}
-                      key={option.id}
-                      onClick={() =>
-                        setAnswers((current) => ({ ...current, [question.id]: option.id }))
-                      }
-                    >
-                      <strong>{option.id}</strong>
-                      <span>{option.text}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              {selected && (
-                <div className="quiz-explanation">
-                  <HelpCircle size={15} />
-                  <span>{question.explanation}</span>
+        {!quizComplete && (
+          <>
+            <div className="summary-quiz-head">
+              <strong>收束测验</strong>
+              <span>
+                第 {currentIndex + 1} / {quiz.questions.length} 题
+              </span>
+            </div>
+
+            {currentQuestion && (
+              <div className="quiz-question" key={currentQuestion.id}>
+                <p>
+                  {currentIndex + 1}. {currentQuestion.prompt}
+                </p>
+                <div className="quiz-options">
+                  {currentQuestion.options.map((option) => {
+                    const selected = answers[currentQuestion.id];
+                    const isSelected = selected === option.id;
+                    const isCorrectChoice = Boolean(selected) && option.id === currentQuestion.answer;
+                    const isWrongSelected = isSelected && selected !== currentQuestion.answer;
+                    return (
+                      <button
+                        type="button"
+                        className={`quiz-option ${isSelected ? "selected" : ""} ${
+                          isCorrectChoice ? "correct" : ""
+                        } ${isWrongSelected ? "wrong" : ""}`}
+                        key={option.id}
+                        onClick={() =>
+                          setAnswers((current) => ({ ...current, [currentQuestion.id]: option.id }))
+                        }
+                      >
+                        <strong>{option.id}</strong>
+                        <span>{option.text}</span>
+                      </button>
+                    );
+                  })}
                 </div>
+                {answers[currentQuestion.id] && (
+                  <div className="quiz-explanation">
+                    <HelpCircle size={15} />
+                    <span>{currentQuestion.explanation}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="quiz-nav">
+              <button
+                type="button"
+                className="quiz-nav-button"
+                disabled={currentIndex === 0}
+                onClick={() => setCurrentIndex((current) => current - 1)}
+              >
+                上一题
+              </button>
+              <div className="quiz-progress-dots" aria-label="答题进度">
+                {quiz.questions.map((question, index) => (
+                  <span
+                    key={question.id}
+                    className={`quiz-dot ${index === currentIndex ? "active" : ""} ${
+                      answers[question.id] ? "answered" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                ))}
+              </div>
+              {currentAnswered && !allAnswered ? (
+                <button
+                  type="button"
+                  className="quiz-nav-button primary"
+                  onClick={() => setCurrentIndex((current) => current + 1)}
+                >
+                  下一题
+                </button>
+              ) : isLastQuestion && lastAnsweredCorrect && !quizComplete ? (
+                <button
+                  type="button"
+                  className="quiz-nav-button primary"
+                  onClick={() => setConfirmed(true)}
+                >
+                  <CheckCircle2 size={15} />
+                  确认进入总结
+                </button>
+              ) : isLastQuestion && currentAnswered && !lastAnsweredCorrect ? (
+                <span className="quiz-nav-hint">答错了，请重新选择</span>
+              ) : (
+                <span className="quiz-nav-placeholder" />
               )}
             </div>
-          );
-        })}
+
+          </>
+        )}
+
+        {quizComplete && (
+          <div className="quiz-complete-banner">
+            <Trophy size={18} />
+            <span>
+              全部答完！小测结果：{correctCount}/{quiz.questions.length} 题正确。
+            </span>
+            <button
+              type="button"
+              className="quiz-retry"
+              onClick={() => {
+                setAnswers({});
+                setCurrentIndex(0);
+                setConfirmed(false);
+              }}
+            >
+              <RotateCcw size={14} />
+              重新作答
+            </button>
+          </div>
+        )}
       </div>
 
-      <div className="review-pack-list">
-        <strong>回刷题包</strong>
-        {quiz.reviewPlan.map((pack) => (
-          <div className="review-pack" key={pack.title}>
-            <span>{pack.title}</span>
-            <p>{pack.description}</p>
-            <div className="review-links">
-              {pack.problemIds.map((problemId) => {
-                const problem = problemById.get(problemId);
-                return (
-                  <NavLink className="review-link" to={`/problems/${problemId}`} key={problemId}>
-                    {problem?.title ?? problemId}
-                  </NavLink>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
     </section>
   );
 }
@@ -1249,6 +1578,8 @@ function ProblemPage({ progress, onProblemAccepted }: ProblemPageProps) {
             </NavLink>
           </div>
         </div>
+
+        <ProblemStatementPanel problem={problem} />
 
         <div className="editor-shell">
           <div className="editor-toolbar">
@@ -1693,6 +2024,58 @@ function SubmissionDetailPage() {
   );
 }
 
+function ProblemStatementPanel({ problem }: { problem: Problem }) {
+  const samples = problem.samples ?? [];
+  return (
+    <div className="problem-statement">
+      {problem.statement && (
+        <section className="statement-block">
+          <h3>题目描述</h3>
+          <p>{problem.statement}</p>
+        </section>
+      )}
+      {problem.inputFormat && (
+        <section className="statement-block">
+          <h3>输入格式</h3>
+          <p>{problem.inputFormat}</p>
+        </section>
+      )}
+      {problem.outputFormat && (
+        <section className="statement-block">
+          <h3>输出格式</h3>
+          <p>{problem.outputFormat}</p>
+        </section>
+      )}
+      {samples.length > 0 && (
+        <section className="statement-block">
+          <h3>样例</h3>
+          <div className="sample-list">
+            {samples.map((sample, index) => (
+              <div className="sample-item" key={index}>
+                <div className="sample-cols">
+                  <div className="sample-col">
+                    <div className="sample-caption">样例输入 {index + 1}</div>
+                    <pre>{sample.input.replace(/\n$/, "")}</pre>
+                  </div>
+                  <div className="sample-col">
+                    <div className="sample-caption">样例输出 {index + 1}</div>
+                    <pre>{sample.output.replace(/\n$/, "")}</pre>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {problem.constraints && (
+        <section className="statement-block">
+          <h3>说明 / 数据范围</h3>
+          <p>{problem.constraints}</p>
+        </section>
+      )}
+    </div>
+  );
+}
 function ProblemGuidePanel({ guide, problemId }: { guide: ProblemGuide; problemId: string }) {
   const [visibleHints, setVisibleHints] = useState(() => Math.min(1, guide.hints.length));
 
@@ -2159,6 +2542,7 @@ function CaseOutput({ label, value }: { label: string; value?: string | null }) 
 type LearningProgress = {
   completedLessons: Record<string, string>;
   acceptedProblems: Record<string, string>;
+  lessonSections: Record<string, LessonSectionsState>;
   updatedAt?: string;
 };
 
@@ -2611,13 +2995,39 @@ function useLearningProgress(accountId: string) {
     });
   }, []);
 
-  return { progress, setLessonComplete, markProblemAccepted };
+  const updateLessonSections = useCallback((lessonId: string, state: LessonSectionsState) => {
+    setProgress((current) => {
+      const currentEntry = current.lessonSections[lessonId];
+      if (
+        currentEntry &&
+        currentEntry.active === state.active &&
+        currentEntry.passed.length === state.passed.length &&
+        currentEntry.passed.every((id, index) => id === state.passed[index])
+      ) {
+        return current;
+      }
+      return {
+        ...current,
+        lessonSections: {
+          ...current.lessonSections,
+          [lessonId]: {
+            active: state.active,
+            passed: [...state.passed],
+          },
+        },
+        updatedAt: new Date().toISOString(),
+      };
+    });
+  }, []);
+
+  return { progress, setLessonComplete, markProblemAccepted, updateLessonSections };
 }
 
 function createEmptyProgress(): LearningProgress {
   return {
     completedLessons: {},
     acceptedProblems: {},
+    lessonSections: {},
   };
 }
 
@@ -2675,8 +3085,36 @@ function normalizeLearningProgress(value: unknown): LearningProgress {
   return {
     completedLessons: normalizeTimestampRecord(record.completedLessons),
     acceptedProblems: normalizeTimestampRecord(record.acceptedProblems),
+    lessonSections: normalizeLessonSections(record.lessonSections),
     updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : undefined,
   };
+}
+
+function normalizeLessonSections(value: unknown): Record<string, LessonSectionsState> {
+  if (!value || typeof value !== "object") {
+    return {};
+  }
+  const record = value as Record<string, unknown>;
+  const result: Record<string, LessonSectionsState> = {};
+  for (const [key, entry] of Object.entries(record)) {
+    if (!key || !entry || typeof entry !== "object") {
+      continue;
+    }
+    const candidate = entry as Record<string, unknown>;
+    const active =
+      typeof candidate.active === "string" ? (candidate.active as LessonSectionId) : null;
+    if (!active || !(LESSON_SECTION_IDS as readonly string[]).includes(active)) {
+      continue;
+    }
+    const passed = Array.isArray(candidate.passed)
+      ? candidate.passed.filter(
+          (id): id is LessonSectionId =>
+            typeof id === "string" && (LESSON_SECTION_IDS as readonly string[]).includes(id),
+        )
+      : [];
+    result[key] = { active, passed };
+  }
+  return result;
 }
 
 function normalizeTimestampRecord(value: unknown): Record<string, string> {

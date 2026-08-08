@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
+    "hls.js": "^1.6.17",
     "katex": "^0.18.1",
     "lucide-react": "^0.468.0",
     "pixi.js": "^8.18.1",

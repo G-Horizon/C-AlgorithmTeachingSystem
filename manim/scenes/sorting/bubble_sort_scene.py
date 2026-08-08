@@ -216,7 +216,7 @@ class BubbleSortVisualization(Scene):
             if indent:
                 line_obj.shift(RIGHT * indent * 0.09)
         code_group = VGroup(code_title, code).arrange(DOWN, aligned_edge=LEFT, buff=0.28)
-        code_group.to_edge(RIGHT, buff=0.95).shift(UP * 0.45)
+        code_group.to_edge(RIGHT, buff=0.95).shift(UP * 0.15)
 
         self.play(FadeIn(code_title, shift=LEFT * 0.2), run_time=0.5)
         self.play(LaggedStart(*[Write(line) for line in code], lag_ratio=0.18), run_time=1.4)
@@ -230,7 +230,7 @@ class BubbleSortVisualization(Scene):
             Text("时间复杂度：平均 / 最坏 O(n²)", font=FONT, font_size=28, color=WHITE),
             Text("空间复杂度：O(1)", font=FONT, font_size=28, color=WHITE),
         ).arrange(DOWN, aligned_edge=LEFT, buff=0.24)
-        complexity.next_to(code_group, DOWN, buff=0.55, aligned_edge=LEFT)
+        complexity.next_to(final_array, DOWN, buff=0.5, aligned_edge=LEFT)
 
         self.play(FadeIn(complexity, shift=UP * 0.2), run_time=0.8)
         self.wait(2.0)

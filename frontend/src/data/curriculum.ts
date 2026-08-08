@@ -14,6 +14,9 @@ import { greedyLessons } from "./greedy";
 import { divideConquerLessons } from "./divideConquer";
 import { dynamicProgrammingLessons } from "./dynamicProgramming";
 import { bfsLessons } from "./bfs";
+import { PROBLEM_STATEMENTS } from "./problemStatements";
+
+export type ProblemSample = { input: string; output: string };
 
 export type Problem = {
   id: string;
@@ -22,6 +25,16 @@ export type Problem = {
   focus: string;
   status: "ready" | "planned";
   starterCode: string;
+  /** 题目描述 */
+  statement?: string;
+  /** 输入格式 */
+  inputFormat?: string;
+  /** 输出格式 */
+  outputFormat?: string;
+  /** 样例输入输出 */
+  samples?: ProblemSample[];
+  /** 说明 / 数据范围（测评点取值范围） */
+  constraints?: string;
 };
 
 export type Lesson = {
@@ -35,6 +48,7 @@ export type Lesson = {
   steps: string[];
   code: string;
   problems: Problem[];
+  challengeProblems?: Problem[];
 };
 
 export type Chapter = {
@@ -608,6 +622,66 @@ int main() {
     return 0;
 }`;
 
+const bubbleSortPassesCode = `#include <iostream>
+#include <vector>
+using namespace std;
+
+int main() {
+    int n;
+    cin >> n;
+    vector<int> a(n);
+    for (int i = 0; i < n; i++) cin >> a[i];
+
+    int passes = 0;
+    // TODO: 用带 changed 标记的优化冒泡排序模拟，
+    // 每一轮结束后 passes++；如果整轮没有交换就提前停止
+
+    cout << passes;
+    return 0;
+}`;
+
+const bubbleSortStableIndexCode = `#include <iostream>
+#include <vector>
+#include <algorithm>
+using namespace std;
+
+struct Item {
+    int value;
+    int index; // 原始下标，从 1 开始
+};
+
+int main() {
+    int n;
+    cin >> n;
+    vector<Item> items(n);
+    for (int i = 0; i < n; i++) {
+        cin >> items[i].value;
+        items[i].index = i + 1;
+    }
+
+    // TODO: 按 value 从小到大稳定排序（值相同保持输入顺序），
+    // 然后依次输出每个元素的 index
+
+    return 0;
+}`;
+
+const bubbleSortInversionsCode = `#include <iostream>
+#include <vector>
+using namespace std;
+
+int main() {
+    int n;
+    cin >> n;
+    vector<int> a(n);
+    for (int i = 0; i < n; i++) cin >> a[i];
+
+    long long inversions = 0;
+    // TODO: 统计逆序对数量：i < j 且 a[i] > a[j] 的个数
+    // 相邻交换的最少次数就等于逆序对数量
+
+    cout << inversions;
+    return 0;
+}`;
 const selectionSortCode = `#include <iostream>
 #include <vector>
 using namespace std;
@@ -718,6 +792,33 @@ int main() {
     return 0;
 }`;
 
+const insertionSortBlankCode = `#include <iostream>
+#include <vector>
+using namespace std;
+
+int main() {
+    int n;
+    cin >> n;
+    vector<int> a(n);
+    for (int i = 0; i < n; i++) cin >> a[i];
+
+    for (int i = 1; i < n; i++) {
+        ____;                     // 填空 1：取出当前待插入的元素 key
+        int j = i - 1;
+        while (____) {            // 填空 2：向前找 key 该放的位置
+            ____;                 // 填空 3：把更大的元素向右移动
+            j--;
+        }
+        ____;                     // 填空 4：把 key 放回空出来的位置
+    }
+
+    for (int i = 0; i < n; i++) {
+        if (i) cout << ' ';
+        cout << a[i];
+    }
+    return 0;
+}`;
+
 const countingSortCode = `#include <iostream>
 #include <vector>
 using namespace std;
@@ -795,6 +896,52 @@ int main() {
     return 0;
 }`;
 
+const mergeSortBlankCode = `#include <iostream>
+#include <vector>
+using namespace std;
+
+void mergeSort(vector<int>& a, int left, int right, vector<int>& temp) {
+    if (left >= right) return;
+
+    int mid = (left + right) / 2;
+    mergeSort(a, left, mid, temp);
+    mergeSort(a, mid + 1, right, temp);
+
+    int i = left;
+    int j = mid + 1;
+    int k = left;
+
+    while (____) {                // 填空 1：左右两段都还有元素
+        if (____) {               // 填空 2：左段元素更小（相等时取左边保持稳定）
+            ____;                 // 填空 3：取左段元素写入 temp
+        } else {
+            ____;                 // 填空 4：取右段元素写入 temp
+        }
+    }
+    while (i <= mid) ____;        // 填空 5：左段剩余元素
+    while (j <= right) ____;      // 填空 6：右段剩余元素
+
+    for (int p = left; p <= right; p++) {
+        ____;                     // 填空 7：把 temp 中的结果复制回 a
+    }
+}
+
+int main() {
+    int n;
+    cin >> n;
+    vector<int> a(n);
+    for (int i = 0; i < n; i++) cin >> a[i];
+
+    vector<int> temp(n);
+    mergeSort(a, 0, n - 1, temp);
+
+    for (int i = 0; i < n; i++) {
+        if (i) cout << ' ';
+        cout << a[i];
+    }
+    return 0;
+}`;
+
 const quickSortCode = `#include <iostream>
 #include <vector>
 #include <algorithm>
@@ -820,6 +967,47 @@ void quickSort(vector<int>& a, int left, int right) {
     int pos = partition(a, left, right);
     quickSort(a, left, pos - 1);
     quickSort(a, pos + 1, right);
+}
+
+int main() {
+    int n;
+    cin >> n;
+    vector<int> a(n);
+    for (int i = 0; i < n; i++) cin >> a[i];
+
+    quickSort(a, 0, n - 1);
+
+    for (int i = 0; i < n; i++) {
+        if (i) cout << ' ';
+        cout << a[i];
+    }
+    return 0;
+}`;
+
+const quickSortBlankCode = `#include <iostream>
+#include <vector>
+#include <algorithm>
+using namespace std;
+
+int partition(vector<int>& a, int left, int right) {
+    int pivot = a[right];
+    int i = left - 1;
+
+    for (int j = left; j < right; j++) {
+        if (____) {               // 填空 1：当前元素不大于 pivot
+            ____;                 // 填空 2：扩大小于区并交换
+        }
+    }
+    ____;                         // 填空 3：把 pivot 放到最终位置
+    return ____;                  // 填空 4：返回 pivot 的下标
+}
+
+void quickSort(vector<int>& a, int left, int right) {
+    if (left >= right) return;
+
+    int pos = partition(a, left, right);
+    ____;                         // 填空 5：递归排序左半部分
+    ____;                         // 填空 6：递归排序右半部分
 }
 
 int main() {
@@ -2574,6 +2762,33 @@ int main() {
             starterCode: bubbleSortCode,
           },
         ],
+        challengeProblems: [
+          {
+            id: "bubble-sort-passes",
+            title: "统计冒泡轮数",
+            difficulty: "进阶",
+            focus: "带 changed 优化时，统计外层循环实际执行的轮数",
+            status: "ready",
+            starterCode: bubbleSortPassesCode,
+          },
+          {
+            id: "bubble-sort-stable-index",
+            title: "稳定排序输出原下标",
+            difficulty: "进阶",
+            focus: "值相同保持输入顺序，输出排序后的原始下标",
+            status: "ready",
+            starterCode: bubbleSortStableIndexCode,
+          },
+          {
+            id: "bubble-sort-inversions",
+            title: "相邻交换的最少次数",
+            difficulty: "进阶",
+            focus: "把交换次数转化为逆序对计数",
+            status: "ready",
+            starterCode: bubbleSortInversionsCode,
+          },
+        ],
+
       },
       {
         id: "selection-sort",
@@ -2682,7 +2897,7 @@ int main() {
             difficulty: "入门",
             focus: "取出 key、右移元素、放回 key",
             status: "ready",
-            starterCode: insertionSortCode,
+            starterCode: insertionSortBlankCode,
           },
           {
             id: "insertion-sort-shifts",
@@ -2847,7 +3062,7 @@ int main() {
             difficulty: "基础",
             focus: "递归拆分与有序合并",
             status: "ready",
-            starterCode: mergeSortCode,
+            starterCode: mergeSortBlankCode,
           },
           {
             id: "merge-two-sorted-arrays",
@@ -2942,7 +3157,7 @@ int main() {
             difficulty: "基础",
             focus: "partition 返回基准值的最终位置",
             status: "ready",
-            starterCode: quickSortCode,
+            starterCode: quickSortBlankCode,
           },
           {
             id: "quick-sort-partition",
@@ -4921,12 +5136,22 @@ int main() {
 
 export const firstLessonPath = "/chapters/big-integer/lessons/big-integer-addition";
 
+function withStatement(problem: Problem): Problem {
+  return { ...problem, ...(PROBLEM_STATEMENTS[problem.id] ?? {}) };
+}
+
 export function findProblem(problemId: string) {
   for (const chapter of chapters) {
     for (const lesson of chapter.lessons) {
       const problem = lesson.problems.find((item) => item.id === problemId);
       if (problem) {
-        return { chapter, lesson, problem };
+        return { chapter, lesson, problem: withStatement(problem) };
+      }
+      const challengeProblem = (lesson.challengeProblems ?? []).find(
+        (item) => item.id === problemId,
+      );
+      if (challengeProblem) {
+        return { chapter, lesson, problem: withStatement(challengeProblem) };
       }
     }
   }
