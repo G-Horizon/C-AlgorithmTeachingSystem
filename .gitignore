@@ -32,3 +32,5 @@ media/videos/**/*.mp4.locked-backup
 
 # Hydro OJ 判题认证（含密码，不提交）
 oj/judge/judge.yaml
+2026.8.4会议记录.md
+当前开发进度.md
