@@ -161,7 +161,7 @@ class RecurrenceStateVisualization(Scene):
             FadeOut(problem_group),
             FadeOut(stair_group),
             FadeOut(definition_group.note),
-            definition_group.card.animate.scale(0.72).to_edge(UP, buff=0.28).shift(RIGHT * 1.3),
+            definition_group.card.animate.scale(0.72).to_edge(UP, buff=0.28).to_edge(RIGHT, buff=0.28),
             run_time=0.65,
         )
         definition_group.remove(definition_group.note)

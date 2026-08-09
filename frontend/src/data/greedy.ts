@@ -392,16 +392,16 @@ const lesson = (
 ): Lesson => ({ id, title, summary, duration: "约 8 分钟", concepts, steps, code, problems, ...greedyMedia[id] });
 
 const greedyMedia: Record<string, { videoUrl: string; previewImage: string; seconds: number }> = {
-  "greedy-local-global": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyLocalGlobalVisualization.mp4", previewImage: "/previews/greedy_local_global_preview.png", seconds: 7 },
-  "greedy-candidate-set": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyCandidateSetVisualization.mp4", previewImage: "/previews/greedy_candidate_set_preview.png", seconds: 8 },
-  "greedy-sort-then-scan": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedySortScanVisualization.mp4", previewImage: "/previews/greedy_sort_scan_preview.png", seconds: 9 },
-  "greedy-activity-selection": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyActivitySelectionVisualization.mp4", previewImage: "/previews/greedy_activity_selection_preview.png", seconds: 7 },
-  "greedy-interval-cover": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyIntervalCoverVisualization.mp4", previewImage: "/previews/greedy_interval_cover_preview.png", seconds: 7 },
-  "greedy-water-queue": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyWaterQueueVisualization.mp4", previewImage: "/previews/greedy_water_queue_preview.png", seconds: 8 },
-  "greedy-coins-counterexample": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyCoinsCounterexampleVisualization.mp4", previewImage: "/previews/greedy_coins_counterexample_preview.png", seconds: 7 },
-  "greedy-boats": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyBoatsVisualization.mp4", previewImage: "/previews/greedy_boats_preview.png", seconds: 7 },
-  "greedy-exchange-proof": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyExchangeProofVisualization.mp4", previewImage: "/previews/greedy_exchange_proof_preview.png", seconds: 7 },
-  "greedy-self-check": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedySelfCheckVisualization.mp4", previewImage: "/previews/greedy_self_check_preview.png", seconds: 7 },
+  "greedy-local-global": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyLocalGlobalVisualization-fixed.mp4", previewImage: "/previews/greedy_local_global_preview.png", seconds: 7 },
+  "greedy-candidate-set": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyCandidateSetVisualization-fixed.mp4", previewImage: "/previews/greedy_candidate_set_preview.png", seconds: 8 },
+  "greedy-sort-then-scan": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedySortScanVisualization-fixed.mp4", previewImage: "/previews/greedy_sort_scan_preview.png", seconds: 9 },
+  "greedy-activity-selection": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyActivitySelectionVisualization-fixed.mp4", previewImage: "/previews/greedy_activity_selection_preview.png", seconds: 7 },
+  "greedy-interval-cover": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyIntervalCoverVisualization-fixed.mp4", previewImage: "/previews/greedy_interval_cover_preview.png", seconds: 7 },
+  "greedy-water-queue": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyWaterQueueVisualization-fixed.mp4", previewImage: "/previews/greedy_water_queue_preview.png", seconds: 8 },
+  "greedy-coins-counterexample": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyCoinsCounterexampleVisualization-fixed.mp4", previewImage: "/previews/greedy_coins_counterexample_preview.png", seconds: 7 },
+  "greedy-boats": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyBoatsVisualization-fixed.mp4", previewImage: "/previews/greedy_boats_preview.png", seconds: 7 },
+  "greedy-exchange-proof": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedyExchangeProofVisualization-fixed.mp4", previewImage: "/previews/greedy_exchange_proof_preview.png", seconds: 7 },
+  "greedy-self-check": { videoUrl: "/videos/greedy_chapter_scenes/1080p60/GreedySelfCheckVisualization-fixed.mp4", previewImage: "/previews/greedy_self_check_preview.png", seconds: 7 },
 };
 
 export const greedyLessons: Lesson[] = [

@@ -73,8 +73,12 @@ class GreedyScene(Scene):
         self.play(*anims, run_time=0.34)
 
     def code_panel(self, lines, title="代码映射", width=5.6):
+        def line_font(line):
+            # Consolas lacks CJK glyphs; use the project CJK font for mixed lines.
+            return FONT if any(ord(char) > 127 for char in str(line)) else MONO_FONT
+
         labels = VGroup(
-            *[Text(line, font=MONO_FONT, font_size=19, color=BLUE_LIGHT if index == 0 else WHITE)
+            *[Text(line, font=line_font(line), font_size=19, color=BLUE_LIGHT if index == 0 else WHITE)
               for index, line in enumerate(lines)]
         ).arrange(DOWN, aligned_edge=LEFT, buff=0.12)
         heading = Text(title, font=FONT, font_size=19, color=MUTED)

@@ -1,6 +1,7 @@
 import { Hand, PlayCircle, RotateCcw, SkipForward } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import InteractiveBubbleSortV2 from "./InteractiveBubbleSortV2";
+import { useEffect, useMemo, useRef, useState } from "react";
+import SequenceInteractiveTemplate from "./SequenceInteractiveTemplate";
+import { createBubbleSortSpec } from "./bubbleSortSpec";
 import StreamingVideo from "./StreamingVideo";
 import {
   BUBBLE_SORT_DEMO_VALUES,
@@ -26,6 +27,10 @@ export default function BubbleSortGuidedExperience({
   const [videoError, setVideoError] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const handoffTimerRef = useRef<number | null>(null);
+  const interactionSpec = useMemo(
+    () => createBubbleSortSpec(BUBBLE_SORT_DEMO_VALUES),
+    [],
+  );
 
   const clearHandoffTimer = () => {
     if (handoffTimerRef.current !== null) {
@@ -137,7 +142,7 @@ export default function BubbleSortGuidedExperience({
             <PlayCircle size={18} />
             <span>现在由你接手：先判断相邻两个数，再把需要右移的大数拖过去。</span>
           </div>
-          <InteractiveBubbleSortV2 initialValues={BUBBLE_SORT_DEMO_VALUES} onComplete={onComplete} />
+          <SequenceInteractiveTemplate spec={interactionSpec} onComplete={onComplete} />
           <button type="button" className="bubble-guided-replay" onClick={restartVideo}>
             <RotateCcw size={17} />
             再看一遍视频
