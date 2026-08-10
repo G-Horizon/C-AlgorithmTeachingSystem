@@ -55,9 +55,19 @@ import {
   type ChapterSummaryQuiz,
   type ProblemGuide,
 } from "./data/support";
+import {
+  createBfsLevelExpansionSpec,
+  BFS_LEVEL_EXPANSION_NODES,
+  BFS_LEVEL_EXPANSION_EDGES,
+  BFS_LEVEL_EXPANSION_START,
+} from "./bfsLevelExpansionSpec";
+import { createClimbStairsSpec, CLIMB_STAIRS_N } from "./climbStairsSpec";
 
 const BubbleSortGuidedExperience = lazy(() => import("./BubbleSortGuidedExperience"));
 const SelectionSortGuidedExperience = lazy(() => import("./SelectionSortGuidedExperience"));
+const GuidedInteractiveLab = lazy(() => import("./GuidedInteractiveLab"));
+const GraphInteractiveTemplate = lazy(() => import("./GraphInteractiveTemplate"));
+const TableInteractiveTemplate = lazy(() => import("./TableInteractiveTemplate"));
 const GenerateAgentPage = lazy(() => import("./GenerateAgentPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 
@@ -423,13 +433,27 @@ function LessonPage({
   const { chapterId, lessonId } = useParams();
   const chapter = chapters.find((item) => item.id === chapterId) ?? chapters[1];
   const lesson = chapter.lessons.find((item) => item.id === lessonId) ?? chapter.lessons[0];
-  const hasInteractiveLab = lesson.id === "bubble-sort" || lesson.id === "selection-sort";
+  const hasInteractiveLab =
+    lesson.id === "bubble-sort" ||
+    lesson.id === "selection-sort" ||
+    lesson.id === "bfs-level-expansion" ||
+    lesson.id === "recurrence-climb-stairs";
   const firstSection: LessonSectionId = hasInteractiveLab ? "media" : "video";
   const sectionList = useMemo<LessonSectionId[]>(() => {
     const base: LessonSectionId[] = [firstSection, "handout", "practice", "quiz"];
     const hasChallenge = (lesson.challengeProblems?.length ?? 0) > 0;
     return hasChallenge ? [...base, "challenge", "next"] : [...base, "next"];
   }, [firstSection, lesson.challengeProblems]);
+  const graphSpec = useMemo(
+    () =>
+      createBfsLevelExpansionSpec(
+        BFS_LEVEL_EXPANSION_NODES,
+        BFS_LEVEL_EXPANSION_EDGES,
+        BFS_LEVEL_EXPANSION_START,
+      ),
+    [],
+  );
+  const tableSpec = useMemo(() => createClimbStairsSpec(CLIMB_STAIRS_N), []);
   const sectionContentRef = useRef<HTMLDivElement>(null);
 
   // Keep the latest progress handy so switching lessons restores the saved
@@ -866,6 +890,22 @@ function LessonPage({
                   previewImage={lesson.previewImage}
                   onComplete={handleMediaComplete}
                 />
+              ) : lesson.id === "bfs-level-expansion" ? (
+                <GuidedInteractiveLab
+                  title={lesson.title}
+                  videoUrl={lesson.videoUrl}
+                  previewImage={lesson.previewImage}
+                >
+                  <GraphInteractiveTemplate spec={graphSpec} onComplete={handleMediaComplete} />
+                </GuidedInteractiveLab>
+              ) : lesson.id === "recurrence-climb-stairs" ? (
+                <GuidedInteractiveLab
+                  title={lesson.title}
+                  videoUrl={lesson.videoUrl}
+                  previewImage={lesson.previewImage}
+                >
+                  <TableInteractiveTemplate spec={tableSpec} onComplete={handleMediaComplete} />
+                </GuidedInteractiveLab>
               ) : (
                 <BubbleSortGuidedExperience
                   videoUrl={lesson.videoUrl}

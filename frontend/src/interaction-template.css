@@ -371,3 +371,387 @@
   .sequence-template-choice button { flex: 1; }
   .sequence-template-array { gap: 5px; }
 }
+
+/* ===== GuidedInteractiveLab 容器 ===== */
+.guided-lab { display: flex; flex-direction: column; gap: 14px; }
+
+.guided-lab-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.guided-lab-eyebrow {
+  margin: 0 0 4px;
+  color: var(--interaction-success);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.guided-lab-head h3 { margin: 0; font-size: clamp(18px, 2vw, 24px); }
+
+.guided-lab-body { display: flex; flex-direction: column; gap: 12px; }
+
+.guided-lab-video {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.guided-lab-video video {
+  width: 100%;
+  max-height: 460px;
+  border-radius: 14px;
+  background: #0b1627;
+}
+
+.guided-lab-back,
+.guided-lab-replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 14px;
+  border: 1px solid var(--interaction-line);
+  border-radius: 10px;
+  background: var(--interaction-panel);
+  color: var(--interaction-ink);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.guided-lab-replay { align-self: center; }
+
+/* ===== Graph 交互模板 ===== */
+.graph-template-content,
+.graph-template-meta,
+.graph-template-choice,
+.graph-template-choice > div {
+  display: flex;
+  align-items: center;
+}
+
+.graph-template-content {
+  min-height: 356px;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.graph-template-meta {
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  color: var(--interaction-muted);
+  font-size: 12px;
+}
+
+.graph-template-kind,
+.table-template-kind {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #e3edf8;
+  color: var(--interaction-primary);
+  font-weight: 800;
+}
+
+.graph-template-stage {
+  display: flex;
+  width: 100%;
+  min-height: 300px;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+}
+
+.graph-template-svg {
+  width: 100%;
+  max-width: 480px;
+  height: 100%;
+  min-height: 280px;
+  border-radius: 12px;
+  background: #eef3f9;
+}
+
+.graph-template-edge {
+  stroke: #9db1c8;
+  stroke-width: 1.4;
+}
+
+.graph-template-node { cursor: pointer; }
+
+.graph-template-node-hit {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.graph-template-node-ring {
+  fill: #ffffff;
+  stroke: var(--interaction-primary);
+  stroke-width: 1.6;
+  transition: fill 160ms ease, stroke 160ms ease;
+}
+
+.graph-template-node.inqueue .graph-template-node-ring {
+  fill: #bcd9f7;
+  stroke: var(--interaction-primary);
+}
+
+.graph-template-node.visited .graph-template-node-ring {
+  fill: #bfe6d7;
+  stroke: var(--interaction-success);
+}
+
+.graph-template-node.active .graph-template-node-ring {
+  fill: #f9d98c;
+  stroke: #b86615;
+  stroke-width: 2.4;
+}
+
+.graph-template-node-label {
+  fill: #18202f;
+  font-size: 5px;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.graph-template-node-dist {
+  fill: var(--interaction-muted);
+  font-size: 4px;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.graph-template-node.visited .graph-template-node-dist,
+.graph-template-node.inqueue .graph-template-node-dist {
+  fill: var(--interaction-success);
+}
+
+.graph-template-queue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px dashed var(--interaction-line);
+  border-radius: 10px;
+  background: var(--interaction-panel);
+  font-size: 13px;
+}
+
+.graph-template-queue-title { color: var(--interaction-muted); font-weight: 800; }
+
+.graph-template-queue-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ddecfc;
+  color: var(--interaction-primary);
+  font-weight: 800;
+}
+
+.graph-template-queue-empty { color: var(--interaction-muted); }
+
+.graph-template-choice {
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #e7d3a5;
+  border-radius: 10px;
+  background: #fff8e9;
+  color: #6c4b18;
+  font-size: 13px;
+}
+
+.graph-template-choice > div { gap: 7px; }
+.graph-template-choice button { min-height: 32px; padding: 5px 9px; font-size: 12px; }
+
+/* ===== Table 交互模板 ===== */
+.table-template-content,
+.table-template-meta,
+.table-template-choice {
+  display: flex;
+  align-items: center;
+}
+
+.table-template-content {
+  min-height: 356px;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.table-template-meta {
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  color: var(--interaction-muted);
+  font-size: 12px;
+}
+
+.table-template-stage {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  overflow: hidden;
+  padding: 8px;
+  border: 1px solid var(--interaction-line);
+  border-radius: 12px;
+  background: var(--interaction-stage);
+}
+
+.table-template-arrows {
+  position: relative;
+  min-height: 220px;
+}
+
+.table-template-arrows-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.table-template-arrow-line {
+  stroke: var(--interaction-success);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+.table-template-arrows-svg marker path {
+  fill: var(--interaction-success);
+}
+
+.table-template-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.table-template-colhead {
+  padding: 4px 2px;
+  color: var(--interaction-muted);
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.table-template-row { gap: 8px; }
+
+.table-template-cell {
+  display: flex;
+  min-height: 62px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border: 1.5px solid var(--interaction-line);
+  border-radius: 10px;
+  background: var(--interaction-panel);
+  color: var(--interaction-ink);
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.table-template-cell:hover,
+.table-template-cell:focus-visible {
+  border-color: var(--interaction-primary);
+}
+
+.table-template-cell-label {
+  color: var(--interaction-muted);
+  font-size: 11px;
+}
+
+.table-template-cell strong {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.table-template-cell.active {
+  border-color: #b86615;
+  background: #fff3d6;
+}
+
+.table-template-cell.source {
+  border-color: #b86615;
+  background: #f9d98c;
+}
+
+.table-template-cell.status-computed,
+.table-template-cell.status-answer {
+  border-color: #35a77d;
+  background: #e2f6ee;
+}
+
+.table-template-cell.status-answer strong { color: var(--interaction-success); }
+
+.table-template-cell.status-pending {
+  border-style: dashed;
+  color: var(--interaction-muted);
+}
+
+.table-template-choice {
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #e7d3a5;
+  border-radius: 10px;
+  background: #fff8e9;
+  color: #6c4b18;
+  font-size: 13px;
+}
+
+.table-template-choice button { min-height: 32px; padding: 5px 9px; font-size: 12px; }
+
+/* ===== Graph / Table 暗色主题 ===== */
+[data-theme="dark"] .graph-template-node-ring { fill: #16213a; stroke: #6fa9ef; }
+[data-theme="dark"] .graph-template-node.inqueue .graph-template-node-ring { fill: #1d3b5e; }
+[data-theme="dark"] .graph-template-node.visited .graph-template-node-ring { fill: #173a2e; }
+[data-theme="dark"] .graph-template-node.active .graph-template-node-ring { fill: #5c4712; stroke: #f4c76b; }
+[data-theme="dark"] .graph-template-node-label { fill: #e7eef8; }
+[data-theme="dark"] .graph-template-svg { background: #0b1627; }
+[data-theme="dark"] .graph-template-edge { stroke: #41536c; }
+[data-theme="dark"] .graph-template-queue-chip { background: #1d3b5e; color: #a9d0f5; }
+[data-theme="dark"] .graph-template-kind,
+[data-theme="dark"] .table-template-kind { background: #1d3b5e; }
+[data-theme="dark"] .graph-template-choice,
+[data-theme="dark"] .table-template-choice { border-color: #715b2d; background: #332a17; color: #f2dca2; }
+[data-theme="dark"] .graph-template-choice button,
+[data-theme="dark"] .table-template-choice button,
+[data-theme="dark"] .guided-lab-back,
+[data-theme="dark"] .guided-lab-replay { border-color: #41536c; background: #1b2a40; color: #e7eef8; }
+[data-theme="dark"] .table-template-stage { background: #0b1627; }
+[data-theme="dark"] .table-template-cell { border-color: #33445c; background: #111c2d; }
+[data-theme="dark"] .table-template-cell.active { border-color: #f4c76b; background: #332a17; }
+[data-theme="dark"] .table-template-cell.source { border-color: #f4c76b; background: #5c4712; }
+[data-theme="dark"] .table-template-cell.status-computed,
+[data-theme="dark"] .table-template-cell.status-answer { border-color: #35a77d; background: #173a2e; }
+[data-theme="dark"] .table-template-cell.status-answer strong { color: #6fe0b5; }
+[data-theme="dark"] .table-template-arrow-line { stroke: #6fe0b5; }
+
+/* ===== Graph / Table 移动端 ===== */
+@media (max-width: 920px) {
+  .graph-template-svg { max-width: 100%; }
+}
+
+@media (max-width: 560px) {
+  .graph-template-choice,
+  .table-template-choice {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .graph-template-choice > div { width: 100%; }
+  .graph-template-choice button,
+  .table-template-choice button { flex: 1; }
+  .table-template-cell { min-height: 54px; }
+  .table-template-cell strong { font-size: 17px; }
+}

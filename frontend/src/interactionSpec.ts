@@ -46,3 +46,36 @@ export type SequenceState = {
   pointers?: Array<{ index: number; label: string }>;
   meta?: Record<string, string | number>;
 };
+
+export type GraphNode = {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  neighbors: string[];
+  dist?: number;
+};
+
+export type GraphState = {
+  nodes: GraphNode[];
+  queue: string[];
+  meta?: Record<string, string | number>;
+};
+
+export type TableCell = {
+  id: string;
+  row: number;
+  col: number;
+  label: string;
+  value?: string;
+  status?: "pending" | "active" | "source" | "computed" | "answer";
+};
+
+export type TableState = {
+  grid: TableCell[][];
+  rowHeaders?: string[];
+  colHeaders?: string[];
+  activeCell?: string;
+  sources?: string[];
+  meta?: Record<string, string | number>;
+};
