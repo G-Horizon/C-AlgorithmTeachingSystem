@@ -1,11 +1,15 @@
 import os
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 
+from app.agent import manager as agent_manager
 from app.content.problems import Problem, get_problem, list_problems
 from app.judge.service import create_judge_service
 from app.schemas import (
+    AgentProviderRequest,
+    AgentSessionRequest,
     JudgeInfo,
     ProblemDetail,
     ProblemSubmissionStats,
@@ -34,12 +38,18 @@ DEFAULT_CORS_ORIGINS = (
 def _cors_origins() -> list[str]:
     configured = os.getenv("APP_CORS_ORIGINS", "")
     origins = [origin.strip().rstrip("/") for origin in configured.split(",") if origin.strip()]
-    return origins or list(DEFAULT_CORS_ORIGINS)
+    # 本地教学工具：未显式配置时允许任意来源，避免从局域网 IP / vite 其它端口
+    # 访问时 preflight 被拒，浏览器 fetch 抛 "TypeError: Failed to fetch"。
+    return origins or ["*"]
 
+
+_cors_origins_resolved = _cors_origins()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_cors_origins(),
-    allow_credentials=True,
+    allow_origins=_cors_origins_resolved,
+    # Starlette 不允许 "*" 与 credentials=True 组合（preflight 会被拒）；
+    # 本地工具不需要 Cookie 凭据，用通配时关闭 credentials。
+    allow_credentials="*" not in _cors_origins_resolved,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -150,6 +160,82 @@ def submit(payload: SubmissionRequest) -> SubmissionResult:
 
     result = judge.judge(problem, payload.source_code)
     return submission_store.save(payload.source_code, result)
+
+
+# ---------- Agent 网关 ----------
+
+
+def get_current_username(request: Request) -> str:
+    """解析当前请求归属的用户（用户层隔离的键）。
+
+    优先级：
+    1. 登录 session 里的 username（手机端 LoginMiddleware 登录后写入）
+    2. 前端显式 header X-Username（本地开发无登录时模拟多用户）
+    3. 环境变量 AGENT_DEFAULT_USER，默认 "local"
+    """
+    try:
+        # 未挂 SessionMiddleware 的进程（本地开发）scope 里没有 "session"
+        if "session" in request.scope:
+            session_user = request.session.get("username")
+            if session_user:
+                return session_user
+    except (AttributeError, KeyError):
+        pass
+    header_user = request.headers.get("X-Username")
+    if header_user:
+        return header_user
+    return os.getenv("AGENT_DEFAULT_USER", "local")
+
+
+@app.get("/api/agent/me")
+def agent_me(request: Request) -> dict:
+    """返回当前登录用户（前端用它拼产物目录，并展示"谁在生成"）。"""
+    return {"username": get_current_username(request)}
+
+
+@app.get("/api/agent/status")
+def agent_status(request: Request) -> dict:
+    return agent_manager.status(get_current_username(request))
+
+
+@app.post("/api/agent/provider")
+def agent_provider(request: Request, payload: AgentProviderRequest) -> dict:
+    return agent_manager.configure_provider(
+        get_current_username(request), payload.api_key, payload.base_url, payload.model
+    )
+
+
+@app.post("/api/agent/session")
+def agent_session(request: Request, payload: AgentSessionRequest) -> dict:
+    return agent_manager.start_generation(
+        get_current_username(request), payload.prompt, payload.directory, payload.hex_id
+    )
+
+
+@app.get("/api/agent/events")
+def agent_events(request: Request) -> StreamingResponse:
+    return StreamingResponse(
+        agent_manager.events_stream(get_current_username(request)),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.get("/api/agent/outputs")
+def agent_outputs(request: Request) -> dict:
+    return agent_manager.list_outputs(get_current_username(request))
+
+
+@app.get("/api/agent/logs")
+def agent_logs(
+    request: Request,
+    session_id: str | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict:
+    """读取当前用户的运行日志列表（按时间倒序），或指定 session 的日志内容。"""
+    return agent_manager.list_run_logs(
+        get_current_username(request), session_id=session_id, limit=limit
+    )
 
 
 def _problem_summary(problem: Problem) -> ProblemSummary:

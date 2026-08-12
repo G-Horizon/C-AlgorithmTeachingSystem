@@ -77,6 +77,25 @@ class ProblemSubmissionStats(BaseModel):
     acceptance_rate: float
     last_submitted_at: str | None = None
     last_accepted_at: str | None = None
+
+
+# ---------- Agent 网关 ----------
+
+
+class AgentProviderRequest(BaseModel):
+    """前端「模型设置」提交的 Anthropic 凭据与可选参数。apiKey 为空时回落到环境变量。"""
+
+    api_key: str | None = None
+    base_url: str | None = None
+    model: str | None = None
+
+
+class AgentSessionRequest(BaseModel):
+    """发起一次真实 agent 生成。prompt 为发给 opencode 的完整指令。"""
+
+    prompt: str = Field(..., min_length=10)
+    directory: str | None = None
+    hex_id: str | None = None
     status_counts: list[StatusCount] = Field(default_factory=list)
 
 
