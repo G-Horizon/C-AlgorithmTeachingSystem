@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -12,6 +13,7 @@ from app.schemas import CaseResult, JudgeInfo, SubmissionResult
 
 RUN_ROOT = Path(__file__).resolve().parents[2] / ".judge_runs"
 MAX_OUTPUT_CHARS = 20_000
+EXE_SUFFIX = ".exe" if os.name == "nt" else ""
 
 
 class LocalJudge:
@@ -42,7 +44,7 @@ class LocalJudge:
         with tempfile.TemporaryDirectory(dir=RUN_ROOT) as workdir:
             workdir_path = Path(workdir)
             source_path = workdir_path / "main.cpp"
-            exe_path = workdir_path / "main.exe"
+            exe_path = workdir_path / f"main{EXE_SUFFIX}"
             source_path.write_text(source_code, encoding="utf-8")
 
             compile_result = self._compile(source_path, exe_path)
@@ -78,18 +80,30 @@ class LocalJudge:
             )
 
     def _compile(self, source_path: Path, exe_path: Path) -> subprocess.CompletedProcess[str]:
-        if shutil.which("g++") is None:
+        # 编译器自适应：默认 g++，可用 JUDGE_COMPILER 覆盖（手机 Termux 用 clang++）
+        compiler = os.getenv("JUDGE_COMPILER", "g++")
+        if shutil.which(compiler) is None and compiler != "g++":
+            compiler = "g++"
+        if shutil.which(compiler) is None:
             return subprocess.CompletedProcess(
                 args=[],
                 returncode=1,
                 stdout="",
-                stderr="g++ was not found in PATH.",
+                stderr=f"{compiler} was not found in PATH.",
             )
 
+        # bits/stdc++.h 兼容层：clang/libc++（如手机 Termux）不自带 GCC 的聚合头，
+        # 学生题解最常用它。指向仓库 includes/ 内的 shim，保证两环境行为一致。
+        include_args: list[str] = []
+        shim_header = Path(__file__).resolve().parent / "includes" / "bits" / "stdc++.h"
+        if shim_header.is_file():
+            include_args = ["-I", str(shim_header.parent.parent)]
+
         command = [
-            "g++",
+            compiler,
             "-std=c++17",
             "-O2",
+            *include_args,
             str(source_path),
             "-o",
             str(exe_path),
