@@ -84,7 +84,7 @@ export function createClimbStairsSpec(n: number): InteractionSpec<TableState> {
       kind: "fill",
       state: snapshot(`f${i}`, [`f${i - 1}`, `f${i - 2}`]),
       activeTargets: [`f${i}`],
-      message: `算 f[${i}] = f[${i - 1}] + f[${i - 2}]。`,
+      message: `算 f[${i}] = f[${i - 1}]+f[${i - 2}]。`,
       codeLine: L_FILL,
       expectedAction: { type: "select", target: `f${i}` },
     });

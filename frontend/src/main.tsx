@@ -7,6 +7,7 @@ import { ThemeProvider } from "./ThemeContext";
 import { AccountProvider } from "./AccountContext";
 import "./styles.css";
 import "./interaction-template.css";
+import "./rich-template.css";
 import "katex/dist/katex.min.css";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

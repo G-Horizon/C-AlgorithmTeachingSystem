@@ -62,14 +62,28 @@ import {
   BFS_LEVEL_EXPANSION_START,
 } from "./bfsLevelExpansionSpec";
 import { createClimbStairsSpec, CLIMB_STAIRS_N } from "./climbStairsSpec";
+import { createBubbleSortSpec } from "./bubbleSortSpec";
+import { BUBBLE_SORT_DEMO_VALUES } from "./bubbleSortShared";
+import { createRecursionSumSpec, RECURSION_SUM_N } from "./recursionSumSpec";
+import { createGridBfsSpec } from "./gridBfsSpec";
+import { createBigIntAdditionSpec } from "./bigIntAdditionSpec";
+import { createActivitySelectionSpec } from "./activitySelectionSpec";
 
 const BubbleSortGuidedExperience = lazy(() => import("./BubbleSortGuidedExperience"));
 const SelectionSortGuidedExperience = lazy(() => import("./SelectionSortGuidedExperience"));
 const GuidedInteractiveLab = lazy(() => import("./GuidedInteractiveLab"));
-const GraphInteractiveTemplate = lazy(() => import("./GraphInteractiveTemplate"));
-const TableInteractiveTemplate = lazy(() => import("./TableInteractiveTemplate"));
+const PixiSequenceInteractiveTemplate = lazy(() => import("./PixiSequenceInteractiveTemplate"));
+const PixiGraphInteractiveTemplate = lazy(() => import("./PixiGraphInteractiveTemplate"));
+const PixiTableInteractiveTemplate = lazy(() => import("./PixiTableInteractiveTemplate"));
+const PixiRecursionInteractiveTemplate = lazy(() => import("./PixiRecursionInteractiveTemplate"));
+const PixiGridInteractiveTemplate = lazy(() => import("./PixiGridInteractiveTemplate"));
+const PixiNumberArrayInteractiveTemplate = lazy(() => import("./PixiNumberArrayInteractiveTemplate"));
+const PixiIntervalInteractiveTemplate = lazy(() => import("./PixiIntervalInteractiveTemplate"));
 const GenerateAgentPage = lazy(() => import("./GenerateAgentPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
+const TemplateShowcasePage = lazy(() => import("./TemplateShowcasePage"));
+const SpecLabPage = lazy(() => import("./SpecLabPage"));
+const AgentOutputGalleryPage = lazy(() => import("./AgentOutputGalleryPage"));
 
 const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
 const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
@@ -297,6 +311,14 @@ function App() {
             <Route path="/generate" element={<GenerateAgentPage />} />
             <Route path="/stats" element={<StatsDashboard />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/interactive/sequence-demo" element={<SequenceDemoPage />} />
+            <Route path="/interactive/recursion-demo" element={<RecursionDemoPage />} />
+            <Route path="/interactive/grid-demo" element={<GridDemoPage />} />
+            <Route path="/interactive/bigint-demo" element={<BigIntDemoPage />} />
+            <Route path="/interactive/interval-demo" element={<IntervalDemoPage />} />
+            <Route path="/interactive/showcase" element={<TemplateShowcasePage />} />
+            <Route path="/interactive/spec-lab" element={<SpecLabPage />} />
+            <Route path="/interactive/agent-output" element={<AgentOutputGalleryPage />} />
             <Route path="/chapters/:chapterId" element={<ChapterPlaceholder />} />
             <Route
               path="/chapters/:chapterId/lessons/:lessonId"
@@ -326,6 +348,54 @@ function App() {
         </Suspense>
       </main>
     </div>
+  );
+}
+
+function SequenceDemoPage() {
+  const spec = useMemo(
+    () => createBubbleSortSpec(BUBBLE_SORT_DEMO_VALUES),
+    [],
+  );
+  return (
+    <main className="demo-view">
+      <PixiSequenceInteractiveTemplate spec={spec} regenerateSpec={createBubbleSortSpec} />
+    </main>
+  );
+}
+
+function RecursionDemoPage() {
+  const spec = useMemo(() => createRecursionSumSpec(RECURSION_SUM_N), []);
+  return (
+    <main className="demo-view">
+      <PixiRecursionInteractiveTemplate spec={spec} />
+    </main>
+  );
+}
+
+function GridDemoPage() {
+  const spec = useMemo(() => createGridBfsSpec(), []);
+  return (
+    <main className="demo-view">
+      <PixiGridInteractiveTemplate spec={spec} />
+    </main>
+  );
+}
+
+function BigIntDemoPage() {
+  const spec = useMemo(() => createBigIntAdditionSpec(), []);
+  return (
+    <main className="demo-view">
+      <PixiNumberArrayInteractiveTemplate spec={spec} />
+    </main>
+  );
+}
+
+function IntervalDemoPage() {
+  const spec = useMemo(() => createActivitySelectionSpec(), []);
+  return (
+    <main className="demo-view">
+      <PixiIntervalInteractiveTemplate spec={spec} />
+    </main>
   );
 }
 
@@ -437,7 +507,11 @@ function LessonPage({
     lesson.id === "bubble-sort" ||
     lesson.id === "selection-sort" ||
     lesson.id === "bfs-level-expansion" ||
-    lesson.id === "recurrence-climb-stairs";
+    lesson.id === "recurrence-climb-stairs" ||
+    lesson.id === "recursion-call-stack" ||
+    lesson.id === "bfs-grid" ||
+    lesson.id === "big-integer-addition" ||
+    lesson.id === "greedy-activity-selection";
   const firstSection: LessonSectionId = hasInteractiveLab ? "media" : "video";
   const sectionList = useMemo<LessonSectionId[]>(() => {
     const base: LessonSectionId[] = [firstSection, "handout", "practice", "quiz"];
@@ -454,6 +528,10 @@ function LessonPage({
     [],
   );
   const tableSpec = useMemo(() => createClimbStairsSpec(CLIMB_STAIRS_N), []);
+  const recursionSpec = useMemo(() => createRecursionSumSpec(RECURSION_SUM_N), []);
+  const gridSpec = useMemo(() => createGridBfsSpec(), []);
+  const bigIntSpec = useMemo(() => createBigIntAdditionSpec(), []);
+  const intervalSpec = useMemo(() => createActivitySelectionSpec(), []);
   const sectionContentRef = useRef<HTMLDivElement>(null);
 
   // Keep the latest progress handy so switching lessons restores the saved
@@ -896,7 +974,7 @@ function LessonPage({
                   videoUrl={lesson.videoUrl}
                   previewImage={lesson.previewImage}
                 >
-                  <GraphInteractiveTemplate spec={graphSpec} onComplete={handleMediaComplete} />
+                  <PixiGraphInteractiveTemplate spec={graphSpec} onComplete={handleMediaComplete} />
                 </GuidedInteractiveLab>
               ) : lesson.id === "recurrence-climb-stairs" ? (
                 <GuidedInteractiveLab
@@ -904,7 +982,39 @@ function LessonPage({
                   videoUrl={lesson.videoUrl}
                   previewImage={lesson.previewImage}
                 >
-                  <TableInteractiveTemplate spec={tableSpec} onComplete={handleMediaComplete} />
+                  <PixiTableInteractiveTemplate spec={tableSpec} onComplete={handleMediaComplete} />
+                </GuidedInteractiveLab>
+              ) : lesson.id === "recursion-call-stack" ? (
+                <GuidedInteractiveLab
+                  title={lesson.title}
+                  videoUrl={lesson.videoUrl}
+                  previewImage={lesson.previewImage}
+                >
+                  <PixiRecursionInteractiveTemplate spec={recursionSpec} onComplete={handleMediaComplete} />
+                </GuidedInteractiveLab>
+              ) : lesson.id === "bfs-grid" ? (
+                <GuidedInteractiveLab
+                  title={lesson.title}
+                  videoUrl={lesson.videoUrl}
+                  previewImage={lesson.previewImage}
+                >
+                  <PixiGridInteractiveTemplate spec={gridSpec} onComplete={handleMediaComplete} />
+                </GuidedInteractiveLab>
+              ) : lesson.id === "big-integer-addition" ? (
+                <GuidedInteractiveLab
+                  title={lesson.title}
+                  videoUrl={lesson.videoUrl}
+                  previewImage={lesson.previewImage}
+                >
+                  <PixiNumberArrayInteractiveTemplate spec={bigIntSpec} onComplete={handleMediaComplete} />
+                </GuidedInteractiveLab>
+              ) : lesson.id === "greedy-activity-selection" ? (
+                <GuidedInteractiveLab
+                  title={lesson.title}
+                  videoUrl={lesson.videoUrl}
+                  previewImage={lesson.previewImage}
+                >
+                  <PixiIntervalInteractiveTemplate spec={intervalSpec} onComplete={handleMediaComplete} />
                 </GuidedInteractiveLab>
               ) : (
                 <BubbleSortGuidedExperience
