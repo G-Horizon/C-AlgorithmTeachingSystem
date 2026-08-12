@@ -91,11 +91,11 @@ step 键固定为：`elicit` → `design-doc` → `spec-match` → `produce` →
 
 ## 第三步：设计规范匹配（spec-match）
 
-读取 `refs/伪设计规范.md`，按设计选择并列出：
+读取 `refs/伪设计规范.md` 与 `references/renderer-selection.md`，按设计选择并列出：
 
 1. 视觉方案（配色语义、画布布局、控件样式）
 2. 交互方案（操作方式、步骤引擎、反馈形式）
-3. 组件结构方案（状态类型、步骤构建、渲染层、控制器）
+3. **选模结论**：按 `references/renderer-selection.md` 的决策表，从 7 个渲染器（sequence/graph/table/recursion/grid/numberArray/interval）中选一个，写明"关键状态 → renderer + 状态形状 + kind 集合"；拿不准时给 2~3 个候选再定；都不匹配就报告需新增模板，不强行套版。
 4. 儿童友好项逐条核对（大操作区 / 即时反馈 / 短文案 / 完成反馈 / 无障碍）
 
 规范是**可替换的知识库**：设计与规范冲突时，先改规范库（新增交互模式/反馈形式），而不是在单个组件里临时凑合。
@@ -104,7 +104,8 @@ step 键固定为：`elicit` → `design-doc` → `spec-match` → `produce` →
 
 按 `templates/互动组件生产清单.md` 逐项生产。核心原则：
 
-- **步骤引擎先行**：先把“算法过程拆成步骤序列”（每个步骤含类型、涉及下标、说明文案和 `codeLine`），再写渲染。步骤序列是互动、代码高亮、视频/讲义/练习共用的“过程语言”。
+- **步骤引擎先行**：先把”算法过程拆成步骤序列”（每个步骤含类型、涉及下标、说明文案和 `codeLine`），再写渲染。步骤序列是互动、代码高亮、视频/讲义/练习共用的”过程语言”。
+- **spec 生成器模式**：新题目优先产出 `xxxSpec.ts`（纯函数 `createXxxSpec(参数) → InteractionSpec`），参照 `references/renderer-selection.md` 的骨架和现有 `frontend/src/*Spec.ts`；状态必须是每步**不可变快照**，不能共享可变对象。生产渲染层时把 spec 交给 `frontend/src/SpecRenderer.tsx`（按 renderer 自动选模板）预览。
 - **视频与互动连续化**：已有视频时，优先生产 `video → handoff → interactive` 连续体验。视频与互动共用数据模型、媒体区域和语义色；视频结束后明确交接，不能让孩子无提示地从完成态跳回乱序。提供跳过演示、再看视频和独立视频兜底。
 - **课时聚焦优先**：课时页隐藏无关练习面板并收缩全局导航；互动与代码桌面双栏、移动端单列，代码默认展开并随步骤高亮当前行。
 - **复用现有模式**：组件结构参照 `frontend/src/InteractiveBubbleSort.tsx`（PixiJS 画布 + React 控制层 + 自动演示 + 步骤切换），沿用同一套状态色（比较黄/交换橙/完成绿）。旧版只能作为参考或回退，不得直接覆盖。
@@ -116,6 +117,7 @@ step 键固定为：`elicit` → `design-doc` → `spec-match` → `produce` →
 
 ## 第五步：接入与验证（verify）
 
+0. **Spec 合法性自证**：跑 `npx tsx scripts/check_specs.ts`（或在浏览器打开 `/interactive/spec-lab`），确认产出 spec 的全部 error 规则清零（必填字段 / renderer 合法 / 首末步 kind / codeLine 越界 / 文案 ≤20 字 / kind 合法 / 状态形状 / activeTargets 归属 / 推进路径）；修复到 error 清零后才进入接入。
 1. 在 `frontend/src/App.tsx` 用 `lazy` 懒加载新组件，避免拖慢主包。
 2. 在课时页判定处（如 `lesson.id === "bubble-sort"`）切换到新组件；有配套视频时接入连续体验容器，保留“跳过演示 / 再看视频”和独立“视频讲解”兜底入口。
 3. 运行 `npm --prefix frontend run build` 与 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check_demo.ps1 -CleanClone`，确认没有阻断原课程、练习、判题与统计页面。
@@ -141,16 +143,16 @@ step 键固定为：`elicit` → `design-doc` → `spec-match` → `produce` →
 | --- | --- | --- |
 | analyze | AI 读题面，自己分析：题目要什么、整体思路是什么、思路里的关键状态是什么 | 思路设计（可交互的步骤序列草图） |
 | solve | 按思路写 C++ 解，**提交判题必须 AC**，再补边界测试（标准解在题库后端验证） | 通过判题的标准解 |
-| design | 把解题过程映射成交互设计：操作方式（拖拽/点选/步进）、反馈、步骤引擎 kind 与代码行一一对应 | 交互设计文档（复用模板，去掉教研追问部分） |
-| produce | 按"互动组件生产"原则产生产组件并接入 | React 互动组件 |
-| verify | 构建、检查、浏览器手测黄金路径与边界 | 可交互的题目讲解 |
+| design | 把解题过程映射成交互设计：先按 `references/renderer-selection.md` 选渲染器，再定操作方式（拖拽/点选/步进）、反馈、步骤引擎 kind 与代码行一一对应 | 交互设计文档（复用模板，去掉教研追问部分） |
+| produce | 按"互动组件生产"原则产出 `xxxSpec.ts`（纯函数生成 `InteractionSpec`）并接入 | React 互动组件 |
+| verify | `npx tsx scripts/check_specs.ts` 校验 spec + 构建、检查、浏览器手测黄金路径与边界 | 可交互的题目讲解 |
 
 关键规则：
 
 - **思路先行**：先写清楚"整体思路"（2~5 句孩子能听懂的话），再写代码。代码只是思路的翻译，步骤引擎必须从思路直接生成，不能反过来。
 - **代码必须真过**：标准解提交后端判题必须 Accepted；未通过前不进入 design。边界数据（最小值、空输入、重复值）也要人工验证。
 - **交互呈现的是"思路"，不是"代码"**：互动里的操作对应思路中的状态变化（比较、交换、推进），孩子玩完能复述思路，而不是背代码。
-- **题型适配**：模拟题（过程类）适合拖拽/点选；概念题（判断类）适合选择题式互动；推导题（递推/DP）适合表格填充。拿不准时在 analyze 步给出 2~3 个候选方案再选。
+- **题型适配**：按 `references/renderer-selection.md` 决策表从 7 个渲染器里选型；模拟题（过程类）适合拖拽/点选，推导题（递推/DP）适合表格填充。拿不准时在 analyze 步给出 2~3 个候选方案再选。
 - 交互设计文档沿用 `templates/交互设计文档模板.md`，其中"受众/衔接"段替换为"题目来源与难度"。
 
 按此模式做完一道题后，同样的分析-求解-设计-生产链路可以直接推广到下一道题，人工只做抽样验收。
