@@ -893,9 +893,11 @@
   overflow: hidden;
 }
 
-/* 产物页 workspace：代码对照列加宽，交互区更从容（参考冒泡课时布局） */
+/* 产物页 workspace：代码对照列加宽，交互区更从容（参考冒泡课时布局）。
+   340px 太窄，Agent 生成的完整 C++ 长行（如 while/if 合并语句）会折行，
+   导致高亮行跨两行视觉行；加宽到 380px 让绝大多数生成代码单行展示。 */
 .agent-output-stage .rich-lab-workspace {
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 0.52fr);
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 0.56fr);
 }
 
 .agent-output-stage .rich-lab-stage {

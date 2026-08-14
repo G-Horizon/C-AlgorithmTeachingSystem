@@ -57,11 +57,15 @@ function RichCodePanel({
   const monacoRef = useRef<MonacoApi | null>(null);
   const decorationIdsRef = useRef<string[]>([]);
   const [editorHeight, setEditorHeight] = useState(() => code.split("\n").length * 18 + 18);
+  // Monaco 挂载完成标志：装饰 effect 必须等编辑器真正就绪后再应用高亮，
+  // 否则首次打开（activeCodeLine 不变）时高亮永远不会出现（参考冒泡 V2 的 codeEditorMounted）。
+  const [mounted, setMounted] = useState(false);
   const contentSizeDisposableRef = useRef<{ dispose: () => void } | null>(null);
 
   const handleMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
+    setMounted(true);
     const updateHeight = () => {
       setEditorHeight(editor.getContentHeight() + 2);
     };
@@ -80,10 +84,13 @@ function RichCodePanel({
   useEffect(() => {
     const editor = editorRef.current;
     const monaco = monacoRef.current;
-    if (!editor || !monaco) return;
+    if (!editor || !monaco || !mounted) return;
     const lines = code.split("\n").length;
     const activeLine = Math.min(Math.max(activeCodeLine, 1), lines);
-    editor.deltaDecorations(decorationIdsRef.current, [
+    // deltaDecorations 的返回值必须存回 ref：它返回新装饰的 ID 列表，
+    // 下一次调用传旧 ID 才能把上一次的高亮删掉。不存回会导致每次换行高亮
+    // 只增不减、越积越多（多个残留高亮行）。
+    decorationIdsRef.current = editor.deltaDecorations(decorationIdsRef.current, [
       {
         range: new monaco.Range(activeLine, 1, activeLine, 1),
         options: {
@@ -96,7 +103,7 @@ function RichCodePanel({
     ]);
     editor.revealLineInCenterIfOutsideViewport(activeLine);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCodeLine, code]);
+  }, [mounted, activeCodeLine, code]);
 
   return (
     <div className="rich-code" aria-label="C++ 代码" data-active-code-line={activeCodeLine}>

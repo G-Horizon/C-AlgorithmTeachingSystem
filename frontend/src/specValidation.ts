@@ -21,6 +21,41 @@ export const RENDERER_KINDS: Record<InteractionRenderer, readonly string[]> = {
   interval: ["ready", "decide", "result", "complete"],
 };
 
+/**
+ * 每个渲染器合法可用的用户动作类型（规则 11）。
+ * 模板只实现了这些动作：sequence 模板支持拖拽(swap：拖左卡向右)、点击(select)与"不动"(keep)；
+ * 图/表/网格/递归/位数组/区间模板只支持点击(select，含 interval 的 skip-X 目标)。
+ * 注意 sequence **不提供 drag 动作**（drag 的 target 语义在不同 spec 里是"拖的卡"还是"移过去的卡"
+ * 不一致，导致 actionMatches 无法统一匹配；统一用 swap 表达"拖左卡向右换位"）。
+ * Agent 生成 spec 时用错类型会导致"模板收不到能匹配的动作"，交互卡死。
+ */
+export const RENDERER_ACTIONS: Record<InteractionRenderer, readonly string[]> = {
+  sequence: ["swap", "keep", "select"],
+  graph: ["select"],
+  table: ["select"],
+  recursion: ["select"],
+  grid: ["select"],
+  numberArray: ["select"],
+  interval: ["select"],
+};
+
+/**
+ * 每个渲染器允许出现 expectedAction 的 step kind（规则 12）。
+ * sequence 模板只在 kind="compare" 上渲染命中区与选择按钮；interval 只在 kind="decide" 上渲染
+ * 选择按钮；其余渲染器（graph/grid/table/recursion/numberArray）对任意 kind 渲染命中区，
+ * 只要该步有 expectedAction。expectedAction 放在模板不渲染操作区的 kind 上会变成
+ * "提示了但没法操作"的死步骤。
+ */
+export const RENDERER_INTERACTIVE_KINDS: Record<InteractionRenderer, readonly string[]> = {
+  sequence: ["compare"],
+  graph: ["visit", "enqueue", "dequeue", "expand"],
+  table: ["init", "fill", "answer"],
+  recursion: ["call", "return"],
+  grid: ["visit", "enqueue", "dequeue", "expand"],
+  numberArray: ["sum", "write"],
+  interval: ["decide"],
+};
+
 export type ValidationSeverity = "error" | "warn";
 
 export type ValidationIssue = {
@@ -218,6 +253,29 @@ export function validateSpec(spec: InteractionSpec): ValidationResult {
       if (index === steps.length - 1) {
         push("error", 9, "该步含 expectedAction 却是最后一步，操作后无推进路径。", step.id);
       }
+    }
+
+    // 规则 11：expectedAction.type 属于该渲染器合法动作集（模板只实现这些动作）
+    if (step.expectedAction) {
+      const actionType = step.expectedAction.type;
+      if (!RENDERER_ACTIONS[renderer].includes(actionType)) {
+        push(
+          "error",
+          11,
+          `expectedAction.type "${actionType}" 不属于 ${renderer} 的合法动作集 ${RENDERER_ACTIONS[renderer].join("/")}。`,
+          step.id,
+        );
+      }
+    }
+
+    // 规则 12：expectedAction 只能出现在该渲染器的交互 kind 上（否则模板不渲染操作区，变成死步骤）
+    if (step.expectedAction && !RENDERER_INTERACTIVE_KINDS[renderer].includes(step.kind)) {
+      push(
+        "error",
+        12,
+        `expectedAction 出现在 kind "${step.kind}" 上，但 ${renderer} 只在 ${RENDERER_INTERACTIVE_KINDS[renderer].join("/")} 渲染操作区。`,
+        step.id,
+      );
     }
   }
 

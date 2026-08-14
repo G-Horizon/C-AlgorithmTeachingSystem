@@ -104,6 +104,15 @@ class LoginMiddleware(BaseHTTPMiddleware):
 teaching_app.add_middleware(LoginMiddleware)
 teaching_app.add_middleware(SessionMiddleware, secret_key=os.environ.get("APP_SECRET_KEY", "termux-mobile-secret-key"))
 
+# ---------- 登录页静态资源（/login 页面引用的样式） ----------
+@teaching_app.get("/static/login.css", include_in_schema=False)
+async def login_css():
+    from fastapi.responses import FileResponse
+    css_path = BASE / "static" / "login.css"
+    if css_path.exists():
+        return FileResponse(css_path, media_type="text/css")
+    raise HTTPException(status_code=404, detail="login.css not found")
+
 # ---------- 静态托管（SPA） ----------
 if DIST.is_dir():
     # /assets 等由 StaticFiles 服务；SPA 路由回退到 index.html

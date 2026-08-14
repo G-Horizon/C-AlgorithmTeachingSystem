@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>算法可视化 · 学习工作台</title>
+  <meta name="description" content="面向 4-6 年级的算法可视化学习平台" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f5ef" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a1325" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2318202f'/%3E%3Crect x='14' y='20' width='14' height='14' rx='3' fill='%2352d49c'/%3E%3Crect x='36' y='20' width='14' height='14' rx='3' fill='%2352d49c'/%3E%3Crect x='22' y='42' width='20' height='5' rx='2.5' fill='%23f4b860'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/login.css" />
+</head>
+<body>
+
+  <!-- 极光背景 -->
+  <div class="aurora" aria-hidden="true">
+    <span class="blob b1"></span>
+    <span class="blob b2"></span>
+    <span class="blob b3"></span>
+  </div>
+
+  <!-- 漂浮装饰：排序条形 + 代码符号 -->
+  <div class="decor" aria-hidden="true">
+    <span class="bar-group g1">
+      <span class="bar" style="height:22%"></span>
+      <span class="bar" style="height:46%"></span>
+      <span class="bar" style="height:34%"></span>
+      <span class="bar" style="height:62%"></span>
+      <span class="bar" style="height:28%"></span>
+    </span>
+    <span class="bar-group g2">
+      <span class="bar" style="height:52%"></span>
+      <span class="bar" style="height:30%"></span>
+      <span class="bar" style="height:68%"></span>
+      <span class="bar" style="height:42%"></span>
+    </span>
+    <span class="bar-group g3">
+      <span class="bar" style="height:36%"></span>
+      <span class="bar" style="height:58%"></span>
+      <span class="bar" style="height:24%"></span>
+    </span>
+    <span class="code-glyph g1">{ }</span>
+    <span class="code-glyph g2">&lt;/&gt;</span>
+    <span class="code-glyph g3">for(;;)</span>
+    <span class="code-glyph g4">while(n--)</span>
+  </div>
+
+  <!-- 主题切换 -->
+  <button type="button" class="theme-toggle" id="theme-toggle" aria-label="切换深色 / 浅色模式" title="切换深色 / 浅色模式">
+    <span class="toggle-sun" aria-hidden="true">☀</span>
+    <span class="toggle-moon" aria-hidden="true">☾</span>
+  </button>
+
+  <main class="login-stage">
+    <header class="login-brand">
+      <span class="brand-mark" aria-hidden="true">C++</span>
+      <span class="brand-text">
+        <strong>算法可视化</strong>
+        <small>面向 4-6 年级的算法学习工作台</small>
+      </span>
+    </header>
+
+    <section class="login-card" id="login-card">
+      <!-- 代码小人：陪伴吉祥物 -->
+      <div class="bot-wrap">
+        <svg class="bot" id="bot" viewBox="0 0 180 150" role="img" aria-label="陪你学习的代码小人">
+          <!-- 天线 -->
+          <rect class="ant-stem" x="85" y="18" width="10" height="20" rx="4" fill="var(--bot-body)"/>
+          <rect class="ant-ball" x="77" y="7" width="26" height="17" rx="6" fill="var(--green)"/>
+          <!-- 身体 -->
+          <rect class="body" x="40" y="42" width="100" height="94" rx="15" fill="var(--bot-body)"/>
+          <!-- 脸 -->
+          <rect class="face-l" x="63" y="66" width="21" height="21" rx="6" fill="var(--bot-face)"/>
+          <rect class="face-r" x="96" y="66" width="21" height="21" rx="6" fill="var(--bot-face)"/>
+          <rect class="pupil-l" x="70" y="72" width="8" height="8" rx="2" fill="var(--green)"/>
+          <rect class="pupil-r" x="103" y="72" width="8" height="8" rx="2" fill="var(--green)"/>
+          <!-- 嘴 -->
+          <rect class="mouth" x="80" y="100" width="20" height="5" rx="2.5" fill="var(--green)"/>
+          <!-- 胸灯 -->
+          <rect class="chest" x="83" y="112" width="14" height="14" rx="3" fill="var(--amber)"/>
+          <!-- 手臂 -->
+          <g class="arm-l"><rect x="27" y="70" width="12" height="34" rx="5" fill="var(--bot-body)"/></g>
+          <g class="arm-r"><rect x="141" y="64" width="12" height="34" rx="5" fill="var(--bot-body)"/></g>
+          <!-- 脚 -->
+          <rect class="foot-l" x="58" y="128" width="24" height="12" rx="5" fill="var(--bot-body)"/>
+          <rect class="foot-r" x="98" y="128" width="24" height="12" rx="5" fill="var(--bot-body)"/>
+        </svg>
+        <span class="bot-speech" id="bot-speech" aria-hidden="true">你好，今天想学点啥？</span>
+      </div>
+
+      <h1 class="welcome-title">欢迎回来，小程序员！</h1>
+      <p class="welcome-sub">输入你的昵称和密码，学习进度会安全保存在这台设备上。</p>
+
+      <form id="login-form" action="/login" method="post" novalidate>
+        <label class="field">
+          <span class="field-label">昵称 / 用户名</span>
+          <input
+            type="text"
+            name="username"
+            id="username"
+            autocomplete="username"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            placeholder="输入你的昵称"
+            required
+          />
+        </label>
+
+        <label class="field">
+          <span class="field-label">密码</span>
+          <input
+            type="password"
+            name="password"
+            id="password"
+            autocomplete="current-password"
+            placeholder="输入你的密码"
+            required
+          />
+        </label>
+
+        <p class="form-error" id="form-error" role="status" hidden></p>
+
+        <button class="submit-btn" type="submit" id="submit-btn">
+          <span class="btn-label">开始学习</span>
+          <span class="btn-arrow" aria-hidden="true">→</span>
+          <span class="btn-loading" aria-hidden="true">正在进入学习工作台…</span>
+        </button>
+      </form>
+
+      <div class="login-links">
+        <button type="button" class="muted-link" data-hint="请联系老师帮你重置密码哦。">忘了密码？</button>
+        <span class="link-dot" aria-hidden="true">·</span>
+        <button type="button" class="muted-link" data-hint="需要帮助时，可以请老师或爸妈一起看看。">帮助</button>
+      </div>
+    </section>
+
+    <footer class="login-foot">
+      <span class="foot-line" aria-hidden="true"></span>
+      算法可视化 · 让代码变成看得见的玩具
+      <span class="foot-line" aria-hidden="true"></span>
+    </footer>
+  </main>
+
+  <script>
+  (function () {
+    "use strict";
+
+    var root = document.documentElement;
+    var SETTINGS_KEY = "algorithm-learning:settings:v1";
+
+    /* ---------- 主题：跟随用户在 SPA 里的选择，否则跟随系统 ---------- */
+    function readTheme() {
+      try {
+        var saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
+        if (saved && saved.theme) return saved.theme;
+      } catch (e) { /* 忽略 */ }
+      try {
+        return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      } catch (e) { return "light"; }
+    }
+    function applyTheme(theme) { root.dataset.theme = theme; }
+    applyTheme(readTheme());
+
+    var themeToggle = document.getElementById("theme-toggle");
+    themeToggle.addEventListener("click", function () {
+      var next = root.dataset.theme === "dark" ? "light" : "dark";
+      applyTheme(next);
+      try {
+        var saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null") || {};
+        saved.theme = next;
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(saved));
+      } catch (e) { /* 忽略 */ }
+    });
+
+    /* ---------- 代码小人的陪伴状态 ---------- */
+    var bot = document.getElementById("bot");
+    var speech = document.getElementById("bot-speech");
+    var states = ["idle", "thinking", "happy", "encourage", "celebrate"];
+    var timer = null;
+    function setBot(state, text) {
+      bot.classList.remove.apply(bot.classList, states);
+      if (states.indexOf(state) !== -1) bot.classList.add(state);
+      if (text !== undefined) speech.textContent = text;
+    }
+
+    /* 闲置时定期说句话 */
+    var idleLines = [
+      "你好，今天想学点啥？",
+      "小提示：选一个自己的昵称就能开始啦。",
+      "你的进度会好好保存在这台设备上～",
+    ];
+    var idleIndex = 0;
+    function cycleIdle() {
+      if (bot.classList.contains("thinking") || bot.classList.contains("happy")) return;
+      setBot("idle", idleLines[idleIndex % idleLines.length]);
+      idleIndex += 1;
+    }
+    var idleTimer = window.setInterval(cycleIdle, 12000);
+
+    /* ---------- 输入时的反应 ---------- */
+    var username = document.getElementById("username");
+    var password = document.getElementById("password");
+    username.addEventListener("focus", function () { setBot("thinking", "想好昵称了吗？"); });
+    username.addEventListener("input", function () { setBot("happy", "这个昵称真不错！"); });
+    password.addEventListener("focus", function () { setBot("idle", "悄悄输入密码，别人看不到哦。"); });
+    username.addEventListener("blur", function () { if (!username.value) setBot("idle"); });
+
+    /* ---------- 表单提交 ---------- */
+    var form = document.getElementById("login-form");
+    var errorEl = document.getElementById("form-error");
+    var card = document.getElementById("login-card");
+    var submitBtn = document.getElementById("submit-btn");
+
+    function showError(msg) {
+      errorEl.textContent = msg;
+      errorEl.hidden = false;
+      card.classList.remove("shake");
+      void card.offsetWidth; /* 重新触发动画 */
+      card.classList.add("shake");
+    }
+    function hideError() { errorEl.hidden = true; errorEl.textContent = ""; }
+    function showLoading(on) {
+      submitBtn.classList.toggle("loading", on);
+      submitBtn.disabled = on;
+    }
+
+    form.addEventListener("submit", function (e) {
+      /* 极端老旧环境不支持 fetch 时，退化为原生表单提交 */
+      if (!window.fetch) return;
+
+      e.preventDefault();
+      hideError();
+      if (!username.value.trim() || !password.value) {
+        showError("请先填上昵称和密码～");
+        setBot("encourage", "没关系，再试一次！");
+        return;
+      }
+
+      setBot("thinking", "正在为你开门…");
+      showLoading(true);
+
+      var data = new FormData(form);
+      fetch("/login", { method: "POST", body: data, credentials: "same-origin", redirect: "follow" })
+        .then(function (res) {
+          if (res.redirected && res.url.indexOf("/login") === -1) {
+            /* 后端已登录并重定向到工作台 */
+            setBot("celebrate", "欢迎回来！走，去学习～");
+            window.setTimeout(function () { window.location.assign(res.url); }, 650);
+            return;
+          }
+          if (res.status === 401) {
+            showError("昵称或密码不对哦，再试一次！");
+            setBot("encourage", "别灰心，再试一次！");
+            return;
+          }
+          showError("出了点小问题，请再试一次。");
+          setBot("encourage", "别灰心，再试一次！");
+        })
+        .catch(function () {
+          showError("连不上服务器，检查一下网络再试试。");
+          setBot("encourage", "别灰心，再试一次！");
+        })
+        .finally(function () { showLoading(false); });
+    });
+
+    /* ---------- 兜底链接的友好提示 ---------- */
+    Array.prototype.forEach.call(document.querySelectorAll(".muted-link"), function (btn) {
+      btn.addEventListener("click", function () {
+        setBot("idle", btn.getAttribute("data-hint"));
+      });
+    });
+  })();
+  </script>
+</body>
+</html>

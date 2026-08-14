@@ -53,8 +53,8 @@ type StageLayout = {
 };
 
 const MESSAGES = {
-  retry: "再试一次：把左边更大的数拖过去，或点交换。",
-  success: "对，大数向右冒泡！",
+  retry: "再试一次，看清提示再操作。",
+  success: "做对了，继续！",
 };
 
 function getStageLayout(width: number, height: number, itemCount: number): StageLayout {
@@ -126,12 +126,25 @@ export default function PixiSequenceInteractiveTemplate({
 
   const items = currentStep.state.items;
   const activeIndices = currentStep.state.activeIndices ?? [];
-  const shouldSwap = useMemo(() => {
-    if (currentStep.kind !== "compare" || activeIndices.length !== 2) return false;
-    const left = items[activeIndices[0]];
-    const right = items[activeIndices[1]];
-    return Boolean(left && right && left.value > right.value);
-  }, [activeIndices, currentStep.kind, items]);
+  const expectedAction = currentStep.expectedAction;
+  const isSelectStep = expectedAction?.type === "select";
+  // 是否期望"把一张卡向右换位/移位"：以 spec 的 expectedAction 为准，而不是用"左>右"的值启发式
+  // （值启发式只对冒泡正确，插入排序的移位步左卡小于右卡也要移位，启发式会误判为 keep）。
+  // 序列渲染器只约定 swap/keep/select 三种用户动作：swap=拖 target 那张卡越过另一张卡换位，
+  // select=点 target 那张卡，keep=不动。以 expectedAction 判定"这一步是否要换位"。
+  const shouldSwap = expectedAction?.type === "swap";
+  // 本次要操作的对象：spec 的 expectedAction.target 指向"要操作的那张卡"（swap=要拖的卡，
+  // select=要点的卡）；没给 target 或 target 不在活动卡里则默认 activeIndices[0]，
+  // 再无则退回第一张卡（保证任何 compare 步都能点，没有死区）。
+  const interactionTargetId = useMemo(() => {
+    if (expectedAction?.target && activeIndices.some((index) => items[index]?.id === expectedAction.target)) {
+      return expectedAction.target;
+    }
+    if (activeIndices[0] != null && items[activeIndices[0]]) return items[activeIndices[0]].id;
+    return items[0]?.id;
+  }, [activeIndices, expectedAction?.target, items]);
+  const interactionIndex = interactionTargetId ? items.findIndex((item) => item.id === interactionTargetId) : -1;
+  const expectsShift = isSelectStep || shouldSwap;
 
   const draw = useCallback(() => {
     const app = appRef.current;
@@ -141,8 +154,8 @@ export default function PixiSequenceInteractiveTemplate({
 
     const interactionEnabled = !isResolving && !isPlaying;
     const hintTargetId = feedback?.tone === "retry"
-      ? shouldSwap
-        ? items[activeIndices[0]]?.id ?? null
+      ? expectsShift
+        ? interactionTargetId ?? null
         : null
       : null;
 
@@ -173,7 +186,7 @@ export default function PixiSequenceInteractiveTemplate({
       }));
       playBounce(app, bounceItems);
     }
-  }, [appRef, currentStep.kind, currentStep.state, feedback?.tone, items, settings.theme, shouldSwap, stageReady]);
+  }, [appRef, currentStep.kind, currentStep.state, expectsShift, feedback?.tone, interactionTargetId, items, settings.theme, shouldSwap, stageReady]);
 
   useEffect(() => {
     draw();
@@ -183,31 +196,37 @@ export default function PixiSequenceInteractiveTemplate({
     (itemId: string, releaseClientX: number) => {
       const stageRect = canvasMountRef.current?.getBoundingClientRect();
       const releaseX = releaseClientX - (stageRect?.left ?? 0);
-      const leftTarget = targetsRef.current.get(items[activeIndices[0]]?.id ?? "");
-      const rightTarget = targetsRef.current.get(items[activeIndices[1]]?.id ?? "");
-      const crossedToRight =
-        itemId === items[activeIndices[0]]?.id &&
-        leftTarget &&
-        rightTarget &&
-        releaseX > (leftTarget.x + rightTarget.x) / 2;
-
-      if (shouldSwap && crossedToRight) {
-        const view = viewsRef.current.get(itemId);
-        if (view) {
-          pendingDropPositionRef.current = { id: itemId, x: view.container.x, y: view.container.y };
-        }
-        engine.resolveAction({ type: "drag", source: itemId, target: items[activeIndices[1]]?.id ?? "" });
+      const targetIndex = items.findIndex((item) => item.id === itemId);
+      const otherIndex = activeIndices.find((index) => index !== targetIndex);
+      if (targetIndex < 0 || otherIndex == null) return;
+      const targetPos = targetsRef.current.get(itemId);
+      const otherPos = targetsRef.current.get(items[otherIndex]?.id ?? "");
+      if (!targetPos || !otherPos) return;
+      const midpoint = (targetPos.x + otherPos.x) / 2;
+      // 成功条件：被拖的卡越过中点，朝另一张卡的方向移动（冒泡拖左卡向右、插入拖新牌向左都能成立）。
+      const crossed = targetIndex < otherIndex ? releaseX > midpoint : releaseX < midpoint;
+      const expected = currentStep.expectedAction;
+      const view = viewsRef.current.get(itemId);
+      if (view) {
+        pendingDropPositionRef.current = { id: itemId, x: view.container.x, y: view.container.y };
+      }
+      if (expected?.type === "keep") {
+        engine.resolveAction({ type: "keep" });
+      } else if (crossed) {
+        engine.resolveAction({ type: "drag", source: itemId, target: items[otherIndex]?.id ?? "" });
       } else {
-        engine.resolveAction({ type: shouldSwap ? "swap" : "keep", target: shouldSwap ? itemId : undefined });
+        // 未跨过也宽容视为交换（避免短距离拖拽被判失败后无路可走）
+        engine.resolveAction({ type: "swap", target: itemId });
       }
     },
-    [activeIndices, canvasMountRef, engine, items, shouldSwap],
+    [activeIndices, canvasMountRef, currentStep.expectedAction, engine, items],
   );
 
   const beginDrag = useCallback(
     (itemId: string, event: ReactPointerEvent<HTMLButtonElement>) => {
       if (currentStep.kind !== "compare" || activeIndices.length !== 2 || isResolving || isPlaying) return;
-      if (itemId !== items[activeIndices[0]]?.id) return;
+      if (isSelectStep) return; // select 步骤用点击完成，不进入拖拽，避免抢占 click
+      if (itemId !== interactionTargetId) return; // 只允许拖"要操作的那张卡"
       const view = viewsRef.current.get(itemId);
       if (!view) return;
       dragStateRef.current = {
@@ -222,7 +241,7 @@ export default function PixiSequenceInteractiveTemplate({
       view.container.alpha = 1;
       event.currentTarget.setPointerCapture(event.pointerId);
     },
-    [activeIndices, currentStep.kind, isPlaying, isResolving, items],
+    [activeIndices, currentStep.kind, interactionTargetId, isPlaying, isResolving, isSelectStep],
   );
 
   const handlePointerMove = useCallback((event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -289,16 +308,12 @@ export default function PixiSequenceInteractiveTemplate({
   const currentPass = typeof currentStep.state.meta?.["第"] === "number" ? (currentStep.state.meta["第"] as number) : 1;
   const comparisons = typeof currentStep.state.meta?.["比较"] === "number" ? (currentStep.state.meta["比较"] as number) : 0;
 
+  // 提示文案以 spec 每步 message 为准（Agent 生成 spec 时按渲染器写好动作化短文案），
+  // 模板不再硬编码冒泡语义，避免插入排序等其它序列题显示错误的提示。
   const prompt = (() => {
     if (feedback) return feedback.message;
     if (isPlaying) return "正在自动演示，随时可以暂停接管。";
-    if (currentStep.kind === "ready") return "把最大的数字推到最右边！";
-    if (currentStep.kind === "compare" && activeIndices.length === 2) {
-      return shouldSwap ? "左边大，把它拖到右边去！" : "这一对已经排好了。";
-    }
-    if (currentStep.kind === "swap") return "大数向右走一格！";
-    if (currentStep.kind === "pass") return "最大的数找到位置啦！";
-    return "太棒了！全部从小到大排好啦！";
+    return currentStep.message || "继续操作。";
   })();
 
   const promptTone = feedback ? feedback.tone : currentStep.kind === "complete" ? "success" : "neutral";
@@ -307,11 +322,9 @@ export default function PixiSequenceInteractiveTemplate({
     if (feedback) {
       return <strong className={`rich-feedback-${feedback.tone}`}>{feedback.message}</strong>;
     }
-    if (isPlaying) return <span>正在自动演示，你也可以随时暂停并自己拖。</span>;
-    if (currentStep.kind === "compare") return <span>先看左边这两个数：谁更大？</span>;
-    if (currentStep.kind === "pass") return <span>最右边的数已经排好，下一轮不用再动它。</span>;
-    if (currentStep.kind === "complete") return <strong>你亲手让所有数字从小到大排好了！</strong>;
-    return <span>准备好了吗？按"观看演示"或动手试试。</span>;
+    if (isPlaying) return <span>正在自动演示，你也可以随时暂停并自己操作。</span>;
+    if (currentStep.kind === "complete") return <strong>全部排好啦！</strong>;
+    return <span>{currentStep.message || "按提示操作。"}</span>;
   })();
 
   const hitTargetLayout = stageSize.width > 0
@@ -339,25 +352,50 @@ export default function PixiSequenceInteractiveTemplate({
       codeDefaultOpen={codeDefaultOpen}
       belowStage={
         currentStep.kind === "compare" && activeIndices.length === 2 ? (
-          <div className="rich-seq-choice" aria-label="当前步骤操作">
-            <span>当前比较：{items[activeIndices[0]].value} 和 {items[activeIndices[1]].value}</span>
-            <div>
-              <button
-                type="button"
-                onClick={() => engine.resolveAction({ type: "keep" })}
-                disabled={isResolving || isPlaying}
-              >
-                保持不动
-              </button>
-              <button
-                type="button"
-                onClick={() => engine.resolveAction({ type: "swap", target: items[activeIndices[0]].id })}
-                disabled={isResolving || isPlaying}
-              >
-                交换左边
-              </button>
+          !currentStep.expectedAction ? (
+            // 纯展示的 compare 步（如插入排序"抽牌"）：没有需要判断的动作，点柱体或此按钮继续
+            <div className="rich-seq-choice" aria-label="当前步骤操作">
+              <span>看清这一步，点一下继续。</span>
+              <div>
+                <button
+                  type="button"
+                  onClick={engine.stepForward}
+                  disabled={isResolving || isPlaying}
+                >
+                  继续
+                </button>
+              </div>
             </div>
-          </div>
+          ) : isSelectStep ? (
+            <div className="rich-seq-choice" aria-label="当前步骤操作">
+              <span>点击提示的数字完成这一步。</span>
+            </div>
+          ) : (
+            <div className="rich-seq-choice" aria-label="当前步骤操作">
+              <span>当前比较：{items[activeIndices[0]].value} 和 {items[activeIndices[1]].value}</span>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => engine.resolveAction({ type: "keep" })}
+                  disabled={isResolving || isPlaying}
+                >
+                  保持不动
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    engine.resolveAction({
+                      type: "swap",
+                      target: interactionTargetId ?? items[activeIndices[0]].id,
+                    })
+                  }
+                  disabled={isResolving || isPlaying}
+                >
+                  {interactionIndex === activeIndices[0] ? "交换左边" : "交换"}
+                </button>
+              </div>
+            </div>
+          )
         ) : undefined
       }
       headerActions={
@@ -396,20 +434,30 @@ export default function PixiSequenceInteractiveTemplate({
         !isPlaying &&
         !isResolving &&
         currentStep.kind === "compare" &&
-        activeIndices.length === 2 &&
-        items[activeIndices[0]] && (
+        interactionIndex >= 0 &&
+        items[interactionIndex] && (
           <button
             type="button"
             className={`rich-seq-hit-target ${draggingItemId ? "dragging" : ""}`}
-            aria-label={`拖动数字 ${items[activeIndices[0]].value}`}
-            onPointerDown={(event) => beginDrag(items[activeIndices[0]].id, event)}
+            aria-label={`${isSelectStep ? "点击" : "拖动"}数字 ${items[interactionIndex].value}`}
+            onPointerDown={(event) => beginDrag(items[interactionIndex].id, event)}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
             onClick={(event) => {
+              // 无 expectedAction 的 compare 步（如插入排序"抽牌"）：点一下即确认继续，避免死区
+              if (!expectedAction) {
+                engine.stepForward();
+                return;
+              }
+              // select 步骤：点击命中区即完成动作（Agent 生成的消息是"点它右移"）
+              if (isSelectStep) {
+                engine.resolveAction({ type: "select", target: items[interactionIndex].id });
+                return;
+              }
               if (event.detail === 0) {
                 if (shouldSwap) {
-                  engine.resolveAction({ type: "swap", target: items[activeIndices[0]].id });
+                  engine.resolveAction({ type: "swap", target: items[interactionIndex].id });
                 } else {
                   engine.resolveAction({ type: "keep" });
                 }
@@ -417,9 +465,9 @@ export default function PixiSequenceInteractiveTemplate({
             }}
             style={{
               width: `${hitTargetLayout.barWidth + 14}px`,
-              height: `${barHeightFor(items[activeIndices[0]], items, stageSize) + 14}px`,
-              left: `${hitTargetLayout.startX + activeIndices[0] * (hitTargetLayout.barWidth + hitTargetLayout.gap) - (hitTargetLayout.barWidth + 14) / 2}px`,
-              top: `${hitTargetLayout.floorY - barHeightFor(items[activeIndices[0]], items, stageSize) - 7}px`,
+              height: `${barHeightFor(items[interactionIndex], items, stageSize) + 14}px`,
+              left: `${hitTargetLayout.startX + interactionIndex * (hitTargetLayout.barWidth + hitTargetLayout.gap) - (hitTargetLayout.barWidth + 14) / 2}px`,
+              top: `${hitTargetLayout.floorY - barHeightFor(items[interactionIndex], items, stageSize) - 7}px`,
             }}
           />
         )}
