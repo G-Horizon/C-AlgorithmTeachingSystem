@@ -78,7 +78,8 @@ def show_code_panel(
         非 None：代码面板整体 move_to(code_position)（纵向分层布局用，
         如桶排序把代码放中央、主对象放顶部）。
 
-    返回左侧缩放后的 VGroup（便于后续淡出或继续操作）。
+    返回左侧缩放后的 VGroup 与代码面板 VGroup（`(left, code_group)`，
+    便于后续淡出或继续操作）。
     """
     left = left_group if isinstance(left_group, VGroup) else VGroup(left_group)
     if left_layout == "scale_to_edge":
@@ -116,7 +117,9 @@ def show_code_panel(
         complexity.next_to(code_group, DOWN, buff=complexity_buff, aligned_edge=LEFT)
     else:
         complexity.next_to(left, DOWN, buff=complexity_buff, aligned_edge=LEFT)
+    # 复杂度卡挂入 code_group，便于调用方一次淡出代码面板时连复杂度一起清理
+    code_group.add(complexity)
 
     scene.play(FadeIn(complexity, shift=UP * 0.2), run_time=0.8)
     scene.wait(2.0)
-    return left
+    return left, code_group

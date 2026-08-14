@@ -169,6 +169,9 @@ $renderQueue = @(
     [pscustomobject]@{ Id = "C02-06"; SceneFile = "manim/scenes/sorting/counting_sort_scene.py"; SceneClass = "CountingSortVisualization" },
     [pscustomobject]@{ Id = "C02-07"; SceneFile = "manim/scenes/sorting/merge_sort_scene.py"; SceneClass = "MergeSortVisualization" },
     [pscustomobject]@{ Id = "C02-08"; SceneFile = "manim/scenes/sorting/quick_sort_scene.py"; SceneClass = "QuickSortVisualization" },
+    [pscustomobject]@{ Id = "C02-14"; SceneFile = "manim/scenes/sorting/heap_sort_scene.py"; SceneClass = "HeapSortVisualization" },
+
+    [pscustomobject]@{ Id = "C00-01"; SceneFile = "manim/scenes/number_theory/digit_split_scene.py"; SceneClass = "DigitSplitVisualization" },
 
     [pscustomobject]@{ Id = "C01-01"; SceneFile = "manim/scenes/high_precision/big_integer_intro_scenes.py"; SceneClass = "BigIntegerOverflowVisualization" },
     [pscustomobject]@{ Id = "C01-02"; SceneFile = "manim/scenes/high_precision/big_integer_intro_scenes.py"; SceneClass = "BigIntegerStorageVisualization" },

@@ -31,7 +31,8 @@ REVIEWER_SCRIPT = ROOT / ".claude" / "skills" / "algorithm-video-quality-reviewe
 # 公共件导出的合法符号（防止 `from theme import WHITE` 这类反复踩的坑）
 THEME_SYMBOLS = {
     "FONT", "MONO_FONT", "BACKGROUND", "CELL_FILL", "CELL_STROKE",
-    "COMPARE_FILL", "SWAP_FILL", "SORTED_FILL", "POINTER_BLUE", "POINTER_PINK", "MUTED",
+    "COMPARE_FILL", "SWAP_FILL", "SORTED_FILL", "POINTER_BLUE", "POINTER_PINK",
+    "LARGEST_FILL", "LARGEST_STROKE", "MUTED",
 }
 ARRAY_WIDGETS_SYMBOLS = {
     "make_array_cell", "make_indices", "make_pointer", "pointer_position",

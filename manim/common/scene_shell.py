@@ -8,7 +8,7 @@
     title, subtitle = show_intro(self, "冒泡排序 Bubble Sort", "相邻比较，必要时交换")
     shrink_title_to_top(self, VGroup(title, subtitle))
 """
-from manim import DOWN, FadeIn, Text, UP, VGroup, WHITE, Write
+from manim import DOWN, FadeIn, FadeOut, Text, UP, VGroup, WHITE, Write
 
 from theme import FONT, MUTED
 

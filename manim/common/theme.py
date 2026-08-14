@@ -9,5 +9,7 @@ SWAP_FILL = "#f97316"
 SORTED_FILL = "#16a34a"
 POINTER_BLUE = "#38bdf8"
 POINTER_PINK = "#fb7185"
+LARGEST_FILL = "#7c3aed"
+LARGEST_STROKE = "#c4b5fd"
 MUTED = "#cbd5e1"
 
