@@ -1,4 +1,4 @@
-import type { InteractionSpec, InteractionStep, IntervalItem, IntervalState } from "../interactionSpec";
+import type { InteractionSpec, InteractionStep, IntervalItem, IntervalState } from "../../../interactionSpec";
 
 const CODE = [
   "#include <iostream>",
@@ -16,14 +16,14 @@ const CODE = [
   "    sort(acts.begin(), acts.end(), [](const Act& a, const Act& b) {",
   "        return a.end < b.end;",
   "    });",
-  "    int count = 0, lastEnd = -2000000000;",
+  "    int count = 0, lastEnd = -1000000001;",
   "    for (const Act& act : acts) {",
   "        if (act.start >= lastEnd) {",
   "            count++;",
   "            lastEnd = act.end;",
   "        }",
   "    }",
-  "    cout << count;",
+  "    cout << count << endl;",
   "    return 0;",
   "}",
 ].join("\n");
@@ -31,10 +31,10 @@ const CODE = [
 const L_SORT = 13;
 const L_LOOP = 17;
 const L_IF = 18;
-const L_COUNT = 19;
+const L_SELECT = 19;
 const L_DONE = 23;
 
-export const GREEDY_ACTIVITY_MAX_DEMO: ReadonlyArray<[number, number]> = [
+export const ACTIVITY_INTERVALS: ReadonlyArray<[number, number]> = [
   [1, 3],
   [2, 5],
   [4, 6],
@@ -42,16 +42,16 @@ export const GREEDY_ACTIVITY_MAX_DEMO: ReadonlyArray<[number, number]> = [
   [5, 8],
 ];
 
-export function createGreedyActivityMaxCountSpec(
-  raw: ReadonlyArray<[number, number]> = GREEDY_ACTIVITY_MAX_DEMO,
+export function createGreedyActivitySelectionSpec(
+  raw: ReadonlyArray<[number, number]> = ACTIVITY_INTERVALS,
 ): InteractionSpec<IntervalState> {
   const sorted = raw
-    .map(([start, end], index) => ({ id: `gam-${index}`, label: `A${index + 1}`, start, end }))
+    .map(([start, end], index) => ({ id: `act-${index}`, label: `A${index + 1}`, start, end }))
     .sort((a, b) => a.end - b.end);
   const maxTime = Math.max(...sorted.map((item) => item.end));
 
   const statuses = new Map<string, IntervalItem["status"]>();
-  let lastEnd = sorted[0].start - 1;
+  let lastEnd = -1;
   let selectedCount = 0;
 
   const snapshot = (activeId: string | undefined, meta: Record<string, string | number>): IntervalState => ({
@@ -65,11 +65,11 @@ export function createGreedyActivityMaxCountSpec(
   const steps: InteractionStep<IntervalState>[] = [];
 
   steps.push({
-    id: "gam-ready",
+    id: "ready",
     kind: "ready",
     state: snapshot(undefined, { "区间": sorted.length }),
     activeTargets: [],
-    message: "按结束排好，结束=开始不冲突。",
+    message: "先按结束时间从小到大排好。",
     codeLine: L_SORT,
   });
 
@@ -77,11 +77,13 @@ export function createGreedyActivityMaxCountSpec(
     const shouldSelect = item.start >= lastEnd;
     const decisionId = shouldSelect ? item.id : `skip-${item.id}`;
     steps.push({
-      id: `gam-decide-${index}`,
+      id: `decide-${index}`,
       kind: "decide",
       state: snapshot(item.id, { "决策": `${index + 1}/${sorted.length}`, "已选": selectedCount }),
       activeTargets: [item.id],
-      message: shouldSelect ? `能接上，选 ${item.label}。` : `和前面冲突，跳过 ${item.label}。`,
+      message: shouldSelect
+        ? `看 ${item.label}：能接上，选它。`
+        : `看 ${item.label}：冲突，跳过。`,
       codeLine: L_IF,
       expectedAction: { type: "select", target: decisionId },
     });
@@ -94,29 +96,29 @@ export function createGreedyActivityMaxCountSpec(
       statuses.set(item.id, "rejected");
     }
     steps.push({
-      id: `gam-result-${index}`,
+      id: `result-${index}`,
       kind: "result",
       state: snapshot(item.id, { "已选": selectedCount }),
       activeTargets: [],
       message: shouldSelect
-        ? `已选 ${item.label}，从 ${item.end} 继续。`
-        : `跳过 ${item.label}，看下一个。`,
-      codeLine: shouldSelect ? L_COUNT : L_LOOP,
+        ? `选上 ${item.label}，从 ${item.end} 继续。`
+        : `${item.label} 跳过，时间不变。`,
+      codeLine: shouldSelect ? L_SELECT : L_LOOP,
     });
   });
 
   steps.push({
-    id: "gam-complete",
+    id: "complete",
     kind: "complete",
     state: snapshot(undefined, { "共选": selectedCount }),
     activeTargets: [],
-    message: `完成！最多能参加 ${selectedCount} 个。`,
+    message: `完成！最多能参加 ${selectedCount} 个活动。`,
     codeLine: L_DONE,
   });
 
   return {
-    id: "greedy-activity-max-count",
-    title: "贪心·活动选择 · 最多活动数",
+    id: "greedy-activity-selection",
+    title: "贪心·活动选择",
     renderer: "interval",
     initialState: snapshot(undefined, { "区间": sorted.length }),
     code: CODE,

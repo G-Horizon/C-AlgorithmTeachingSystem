@@ -44,7 +44,15 @@ backend/.vite-dev.log
 # 本地临时产物
 .playwright-cli/
 scripts/*.log
+scripts/frame_checks/
+scripts/login-shots/
 media/videos/**/*.mp4.locked-backup
+
+# 运行时日志与临时文件（不提交）
+backend/serve_stdout.log
+backend/serve_stderr.log
+.claude/skills.zip
+frontend/agent-output-backup-*/
 
 # Hydro OJ 判题认证（含密码，不提交）
 oj/judge/judge.yaml
