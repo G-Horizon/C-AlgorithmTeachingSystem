@@ -3,61 +3,88 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleDashed,
+  FileText,
   FlaskConical,
   Loader2,
+  MessageSquare,
   Play,
   RotateCcw,
-  Settings2,
+  Send,
   Sparkles,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import AgentToolFlow from "./AgentToolFlow";
-import { buildAgentPrompt, type AgentMode, type ProblemStatement } from "./agentPrompt";
+import { MarkdownText } from "./MarkdownText";
+import { loadSavedProvider, saveProviderToBackend } from "./agentProvider";
+import {
+  buildAgentPrompt,
+  buildBrainstormAnswerPrompt,
+  buildBrainstormGeneratePrompt,
+  buildBrainstormInitPrompt,
+  extractBrainstormOptions,
+  stripBrainstormMarkers,
+  type AgentMode,
+  type BrainstormQa,
+  type ProblemStatement,
+} from "./agentPrompt";
 import { EXAMPLE_PROBLEMS, type ExampleProblem } from "./exampleProblems";
 import { parseProblemMarkdown } from "./parseProblemMarkdown";
 import {
+  activateBrainstorm,
+  commitBrainstormTurn,
   createInitialState,
+  endBrainstorm,
   parseSseData,
   reduceAgentEvent,
+  resetBrainstormTurn,
   type AgentRunState,
 } from "./agentEventMapping";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
 
-// 模型设置的本地持久化（存本机浏览器 localStorage，下次打开自动填充）。
-// API Key 属敏感信息，仅保存在本机浏览器，不会上传到任何第三方。
-const PROVIDER_STORAGE_KEY = "agent.provider.settings";
-
-/** 生成一个 16 进制隔离目录 ID（本次请求专属）。 */
+/**
+ * 生成一个 16 位 hex 隔离目录 ID（本次请求专属）。
+ * 前 8 位 = 毫秒时间戳 hex（随时间递增），后 8 位随机。这样目录名倒序 = 新生成优先，
+ * 与后端 list_outputs / 产物页的"hex 倒序 = 最新"排序一致（纯随机 hex 无时序，排序会乱）。
+ */
 function generateHexId(): string {
-  const bytes = new Uint8Array(8);
+  const ts = Date.now().toString(16).padStart(8, "0").slice(-8);
+  const bytes = new Uint8Array(4);
   crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const rand = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return ts + rand;
 }
 
-type SavedProvider = { apiKey?: string; baseUrl?: string; model?: string };
+/** 历史话题（一次生成运行）：来自后端 /api/agent/runs。 */
+type RunRecord = {
+  hex_id: string;
+  mode: AgentMode;
+  title: string;
+  status: "generating" | "done" | "error";
+  created_at: number;
+  files: string[];
+};
 
-function loadSavedProvider(): SavedProvider {
-  try {
-    const raw = localStorage.getItem(PROVIDER_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    return typeof parsed === "object" && parsed !== null ? (parsed as SavedProvider) : {};
-  } catch {
-    return {};
+/** 目录时间 → 显示标签：今天显示 HH:MM，昨天显示"昨天"，更早显示 M/D。 */
+function runTimeLabel(ts: number): string {
+  if (!ts) return "";
+  const d = new Date(ts);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
   }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return "昨天";
+  return d.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
 }
 
-function persistProviderSetting(field: keyof SavedProvider, value: string): void {
-  try {
-    localStorage.setItem(
-      PROVIDER_STORAGE_KEY,
-      JSON.stringify({ ...loadSavedProvider(), [field]: value }),
-    );
-  } catch {
-    // localStorage 不可用（隐私模式 / 禁用存储）时静默降级为仅本次会话有效
-  }
+/** 从隔离目录路径里取 hex 段（frontend/src/agent-output/<user>/<hex> → hex）。 */
+function hexOfDir(dir: string): string {
+  const parts = dir.split("/");
+  return parts[parts.length - 1] ?? "";
 }
 
 const AGENT_MODES: { key: AgentMode; label: string; hint: string }[] = [
@@ -87,43 +114,75 @@ const STEP_RUNNING_HINT: Record<string, string> = {
   design: "正在把解题过程映射为交互设计…",
 };
 
-const LESSON_OPTIONS = [
+/** 教研提需：从模板开始（点击把模板需求填入文本框，可再修改）。 */
+const REQUIREMENT_TEMPLATES = [
   {
     id: "bubble-sort",
     title: "冒泡排序",
-    ready: true,
-    summary: "已接入视频 + V2 互动",
-    description: "让孩子拖拽相邻数比较交换，亲眼看到冒泡过程",
+    text: `## 目标课时
+冒泡排序
+
+## 需求
+让孩子通过拖拽相邻数字比较并交换，亲眼看到"每一轮把最大的数冒到最后"，理解冒泡排序的过程。
+
+## 其它说明
+已有视频和讲义，需要可操作的互动实验来衔接：孩子先自己动手试，再看自动演示。`,
   },
   {
     id: "selection-sort",
     title: "选择排序",
-    ready: true,
-    summary: "已接入互动",
-    description: "每轮找最小数放到前面，体会选择排序",
+    text: `## 目标课时
+选择排序
+
+## 需求
+让孩子每轮点选出最小的数放到最前面，体会"选择排序"的思路：每一轮找最小，放到已排序区末尾。
+
+## 其它说明
+4-6 年级学生，已掌握数组与循环；数据用 5~8 个，带故事感更好。`,
   },
   {
     id: "insertion-sort",
     title: "插入排序",
-    ready: false,
-    summary: "待生成（真实 Agent）",
-    description: "像插扑克牌一样把每个数插入已排序区，体会插入排序",
+    text: `## 目标课时
+插入排序
+
+## 需求
+让孩子像插扑克牌一样，把每个数拖到已排序区里正确的位置，体会插入排序的"边拿边排"。
+
+## 其它说明
+希望有错误操作的引导提示（拖太远给台阶），完成时有成就感反馈。`,
   },
   {
     id: "merge-sort",
     title: "归并排序",
-    ready: false,
-    summary: "待生成（真实 Agent）",
-    description: "把序列拆到最小再两两合并，体会分治与归并",
+    text: `## 目标课时
+归并排序
+
+## 需求
+让孩子先把序列拆到最小，再两两合并成有序，体会分治与归并的思路。
+
+## 其它说明
+已有视频，需要互动衔接；孩子对"递归拆分"比较陌生，需要分步清晰、有进度反馈。`,
   },
 ];
 
+type ElicitPhase = "input" | "brainstorm" | "generate";
+
 export default function GenerateAgentPage() {
   const [mode, setMode] = useState<AgentMode>("elicit");
-  const [selectedLesson, setSelectedLesson] = useState("insertion-sort");
+  // 教研提需：老师输入的自由 Markdown 需求（可能模糊，由 Agent 追问细化）
+  const [requirement, setRequirement] = useState("");
+  // 教研提需流水线阶段：input(填需求) → brainstorm(追问) → generate(五步生成)
+  const [phase, setPhase] = useState<ElicitPhase>("input");
+  // 追问记录（问题 + 老师回答），同时驱动 chat 气泡与"开始生成"轮的整合
+  const [qa, setQa] = useState<BrainstormQa[]>([]);
+  // 追问 composer 草稿 / 发送中
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
   // solve 模式：选中例题 / Markdown 导入
   const [selectedProblemId, setSelectedProblemId] = useState(EXAMPLE_PROBLEMS[0]?.id ?? "");
   const [importedMarkdown, setImportedMarkdown] = useState("");
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importedProblem, setImportedProblem] = useState<{ title: string; problem: ProblemStatement } | null>(null);
   const [runState, setRunState] = useState<AgentRunState>(() => createInitialState("elicit"));
   const [generating, setGenerating] = useState(false);
@@ -131,23 +190,137 @@ export default function GenerateAgentPage() {
   const [outputs, setOutputs] = useState<{ dir: string; files: string[] } | null>(null);
   const [runLog, setRunLog] = useState<{ session_id: string; entries: string[]; exists: boolean } | null>(null);
   const [rawEvents, setRawEvents] = useState<string[]>([]);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  // 从 localStorage 恢复上次填写的模型设置，免去每次手动重填
-  const [apiKey, setApiKey] = useState(() => loadSavedProvider().apiKey ?? "");
-  const [baseUrl, setBaseUrl] = useState(() => loadSavedProvider().baseUrl ?? "");
-  const [model, setModel] = useState(() => loadSavedProvider().model ?? "");
-  const [providerMsg, setProviderMsg] = useState<string | null>(null);
   // 当前登录用户（用户层隔离键）：后端从 session 解析，前端用它拼产物目录
   const [currentUser, setCurrentUser] = useState("");
+  // 历史话题（Cherry Studio 的 topic 概念）：后端 /api/agent/runs 返回，按时间倒序
+  const [runs, setRuns] = useState<RunRecord[] | null>(null);
+  // 当前话题高亮（进行中或刚点开的 run 的 hex 目录）
+  const [activeRunHex, setActiveRunHex] = useState<string | null>(null);
 
   const eventSourceRef = useRef<EventSource | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  // 本次生成（含追问会话）的隔离目录：elicit 建会话时确定，"开始生成"轮要写到同一目录。
+  const outputDirRef = useRef<string | null>(null);
+  // 防止 done/error effect 重复上报运行记录（React 严格模式 / effect 重跑防护）
+  const runPostedRef = useRef(false);
+  const navigate = useNavigate();
   // 标记本次生成已结束（done 或 error），用于 SSE 断开时不误报"连接已断开"。
   const doneRef = useRef(false);
 
-  const selectedLessonDef = LESSON_OPTIONS.find((item) => item.id === selectedLesson);
   const selectedExample = EXAMPLE_PROBLEMS.find((item) => item.id === selectedProblemId);
   const finished = runState.done;
+
+  /** 从需求 Markdown 的第一个标题推导课时名（无标题时回退"自定义课时"）。 */
+  const requirementTitle = () => {
+    const line = requirement
+      .split(/\r?\n/)
+      .find((item) => item.trim().startsWith("#"))
+      ?.replace(/^#+\s*/, "")
+      .trim();
+    return line || "自定义课时";
+  };
+
+  /** 历史话题临时标题（Cherry 的本地截断阶段）：LLM 短名没出来前先用它。
+   *  solve 用例题/导入题名；elicit 过滤模板泛标题，否则取首个有内容的行。 */
+  const deriveTempTitle = (): string => {
+    if (mode === "solve") return solveTarget?.title || "习题求解";
+    const generic = /^(目标课时|课时|题目描述|题目|需求描述|问题描述)$/;
+    for (const line of requirement.split(/\r?\n/)) {
+      const t = line.trim();
+      if (t.startsWith("#")) {
+        const title = t.replace(/^#+\s*/, "").trim();
+        if (title && !generic.test(title)) return title.slice(0, 18);
+      }
+    }
+    for (const line of requirement.split(/\r?\n/)) {
+      const t = line.trim().replace(/^[#>*-]+\s*/, "");
+      if (t && !generic.test(t)) return t.slice(0, 18);
+    }
+    return "自定义课时";
+  };
+
+  /** 拉取历史话题列表（挂载 / 模式切换 / 生成完成时刷新）。 */
+  const fetchRuns = async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/agent/runs`);
+      if (!response.ok) return;
+      const data = (await response.json()) as { runs?: RunRecord[] };
+      setRuns(Array.isArray(data.runs) ? data.runs : []);
+    } catch {
+      // 后端不可达时静默，话题列表保持空
+    }
+  };
+
+  /** 把本次运行上报为一条历史话题（后端按 hex_id upsert），并刷新左侧列表。
+   *  开始生成时上报 generating（用需求开头的临时标题，立刻可见），完成/失败时覆盖为 done/error。 */
+  const reportRun = (hexId: string, title: string, status: RunRecord["status"]) => {
+    fetch(`${API_BASE_URL}/api/agent/runs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hex_id: hexId, mode, title, status }),
+    })
+      .catch(() => {})
+      .finally(() => void fetchRuns());
+  };
+
+  /** 追问阶段的聊天记录（问题 + 回答配对 + 可点选项），供渲染气泡与"开始生成"整合。 */
+  const qaBubbles = useMemo(() => {
+    const bubbles: Array<{ role: "agent" | "teacher"; text: string; options?: string[]; answer?: string }> = [];
+    for (const item of qa) {
+      bubbles.push({ role: "agent", text: item.question, options: item.options, answer: item.answer });
+      if (item.answer) bubbles.push({ role: "teacher", text: item.answer });
+    }
+    return bubbles;
+  }, [qa]);
+
+  /** 当前轮 agent 流式文本（未剥标记，供解析选项）。 */
+  const pendingRaw =
+    runState.brainstormActive && runState.brainstormPendingText && !runState.brainstormTurnEnded
+      ? runState.brainstormPendingText
+      : "";
+  /** 流式问题展示文本（剥掉 question/option 标记）。 */
+  const pendingBubble = pendingRaw ? stripBrainstormMarkers(pendingRaw) : "";
+  /** 流式问题里带出的可选项：先渲染成只读 chip，本轮结束后转可点按钮。 */
+  const pendingOptions = pendingRaw ? extractBrainstormOptions(pendingRaw) : [];
+
+  /** 是否展示五步卡/工具流运行视图（solve 全流程，或 elicit 追问收敛后的生成阶段）。
+   *  solve 的 phase 恒为 "input"，用"是否已开始"区分起点面与运行视图。 */
+  const showInputPane =
+    phase === "input" && !generating && !runState.done && !runState.error && runState.steps.length === 0;
+  const showRunView = (mode === "solve" || (mode === "elicit" && phase === "generate")) && !showInputPane;
+
+  /** 本次生成专属目录（outputDirRef）内的产物文件：直接定位到刚生成的内容，不靠"最新"猜。 */
+  const thisRunFiles = useMemo(() => {
+    if (!outputs || !outputDirRef.current) return [];
+    const prefix = outputDirRef.current.replace(/^frontend\/src\//, "");
+    return outputs.files.filter((file) => file.startsWith(`${prefix}/`));
+  }, [outputs]);
+
+  /** 底部 composer：输入框占位与禁用状态（按模式/阶段切换）。 */
+  const composerPlaceholder =
+    mode === "elicit"
+      ? phase === "brainstorm"
+        ? runState.brainstormTurnEnded
+          ? "回答 Agent 的追问…（Enter 发送，Shift+Enter 换行）"
+          : "Agent 正在提问…"
+        : phase === "input"
+          ? "用一段话（或 Markdown）描述你想做的互动课时，越具体越好…（Enter 开始追问）"
+          : "生成中，Agent 正在生产互动实验…"
+      : "习题求解由 AI 自动完成，无需输入";
+  const composerDisabled =
+    mode === "elicit"
+      ? phase === "input"
+        ? false
+        : phase === "brainstorm"
+          ? !runState.brainstormTurnEnded || sending
+          : true
+      : true;
+  /** composer 输入框的 value/变更：input 阶段编辑需求，brainstorm/generate 阶段编辑回答草稿。 */
+  const composerValue = mode === "elicit" && phase === "input" ? requirement : draft;
+  const setComposerValue = (value: string) => {
+    if (mode === "elicit" && phase === "input") setRequirement(value);
+    else setDraft(value);
+  };
 
   // solve 模式当前目标：导入题优先，否则选中例题
   const solveTarget = importedProblem
@@ -156,16 +329,24 @@ export default function GenerateAgentPage() {
       ? { title: selectedExample.title, problem: { statement: selectedExample.statement, inputFormat: selectedExample.inputFormat, outputFormat: selectedExample.outputFormat, constraints: selectedExample.constraints, samples: selectedExample.samples } }
       : null;
 
-  // 切换模式/课时时重置运行态
-  const resetRun = () => {
+  // 切换模式/课时/重新生成时重置运行态（含追问流水线）
+  const resetRun = (nextMode?: AgentMode) => {
+    const m = nextMode ?? mode;
     closeEventSource();
     doneRef.current = false;
-    setRunState(createInitialState(mode));
+    runPostedRef.current = false;
+    setRunState(createInitialState(m));
     setError(null);
     setOutputs(null);
     setRawEvents([]);
     setGenerating(false);
     sessionIdRef.current = null;
+    outputDirRef.current = null;
+    setActiveRunHex(null);
+    setPhase("input");
+    setQa([]);
+    setDraft("");
+    setSending(false);
   };
 
   const closeEventSource = () => {
@@ -193,7 +374,12 @@ export default function GenerateAgentPage() {
     };
   }, []);
 
-  // 完成或失败：关 SSE，拉产物列表 + 运行日志（只触发一次，不依赖 generating 状态）
+  // 进入页面时拉一次历史话题列表
+  useEffect(() => {
+    void fetchRuns();
+  }, []);
+
+  // 完成或失败：关 SSE，拉产物列表 + 运行日志 + 上报历史话题（只触发一次）
   useEffect(() => {
     if (runState.done || runState.error) {
       doneRef.current = true;
@@ -209,132 +395,272 @@ export default function GenerateAgentPage() {
           .then((data) => data.exists ? setRunLog(data) : setRunLog(null))
           .catch(() => setRunLog(null));
       }
+      // 历史话题：把本次运行 upsert 到 runs 索引（幂等，只报一次）——覆盖开始时的 generating 记录
+      if (!runPostedRef.current && outputDirRef.current) {
+        runPostedRef.current = true;
+        reportRun(
+          hexOfDir(outputDirRef.current),
+          runState.generatedTitle || deriveTempTitle(),
+          runState.error ? ("error" as const) : ("done" as const),
+        );
+      }
     }
   }, [runState.done, runState.error]);
 
-  const saveProvider = async () => {
-    setProviderMsg(null);
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/agent/provider`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ api_key: apiKey || null, base_url: baseUrl || null, model: model || null }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        setProviderMsg(`模型配置失败：${data.detail ?? response.statusText}`);
-      } else {
-        setProviderMsg(`模型已配置（${data.model}）`);
+  // 追问阶段：每轮 agent 问题流完（session.idle）后，把本轮文本提交为一条追问记录，
+  // 并清掉 pending（保留 turnEnded，让 composer 保持可用）。〔option〕 段单独存为可点选项。
+  useEffect(() => {
+    if (mode !== "elicit" || phase !== "brainstorm" || !runState.brainstormTurnEnded) return;
+    const text = runState.brainstormPendingText;
+    if (!text.trim()) return;
+    const question = stripBrainstormMarkers(text);
+    const options = extractBrainstormOptions(text);
+    setQa((current) => {
+      const last = current[current.length - 1];
+      // 幂等：问题相同则仅补齐选项（防流式重复提交丢选项）
+      if (last && last.question === question) {
+        if (JSON.stringify(last.options ?? []) === JSON.stringify(options)) return current;
+        return [...current.slice(0, -1), { ...last, options }];
       }
-    } catch (err) {
-      setProviderMsg(`无法连接后端（${API_BASE_URL}）：${String(err)}`);
-    }
-  };
-
-  // 清空本机保存的模型设置（含 API Key），下次打开不再自动填充
-  const clearSavedProvider = () => {
-    try {
-      localStorage.removeItem(PROVIDER_STORAGE_KEY);
-    } catch {
-      // 忽略 localStorage 不可用的情况
-    }
-    setApiKey("");
-    setBaseUrl("");
-    setModel("");
-    setProviderMsg("已清除本机保存的模型设置。");
-  };
-
-  const startGeneration = async () => {
-    if (!selectedLessonDef || generating) return;
-    setError(null);
-    setOutputs(null);
-    setRawEvents([]);
-    doneRef.current = false;
-
-    // 立即进入"执行中"并渲染预热反馈：步骤区等待第一个阶段标记出现，
-    // 工具流首条连接消息让用户在 provider 配置期间就能看到页面有反应。
-    setGenerating(true);
-    setRunState({
-      ...createInitialState(mode),
-      flow: [{ kind: "agent", text: "正在建立与 Agent 的连接…", ts: Date.now() }],
+      return [...current, { question: question || "（Agent 提出的问题）", answer: "", options }];
     });
+    setRunState((s) => commitBrainstormTurn(s));
+  }, [mode, phase, runState.brainstormTurnEnded, runState.brainstormPendingText]);
 
-    try {
-      // 1. 配置 provider（表单值优先，否则后端回落环境变量）
-      const cfgResponse = await fetch(`${API_BASE_URL}/api/agent/provider`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ api_key: apiKey || null, base_url: baseUrl || null, model: model || null }),
-      });
-      const cfgData = await cfgResponse.json();
-      if (!cfgResponse.ok) {
-        setError(`模型未配置：${cfgData.detail ?? "请在「模型设置」填写 Anthropic API Key。"}`);
-        setSettingsOpen(true);
-        setGenerating(false);
-        setRunState(createInitialState(mode));
-        doneRef.current = false;
+  // 导入对话框：Esc 关闭
+  useEffect(() => {
+    if (!importDialogOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setImportDialogOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [importDialogOpen]);
+
+  /** 统一入口：elicit → 开始追问（建会话进入 brainstorm）；solve → 直接开始生成。 */
+  const startGeneration = async () => {
+    if (generating) return;
+    if (mode === "elicit") {
+      if (!requirement.trim()) {
+        setError("请先填写需求描述（一段话或 Markdown 均可，越具体越好）。");
         return;
       }
+      await startElicitBrainstorm();
+    } else {
+      await startSolveGeneration();
+    }
+  };
 
-      // 2. 构建 prompt 并创建会话
-      //    隔离目录（两层）：用户层 agent-output/<username>/ + 会话层 <hex>/
-      //    hex 前端生成，后端用它建 agent-output/<username>/<hex>/
-      const hexId = generateHexId();
-      const outputDir = `frontend/src/agent-output/${currentUser ? `${currentUser}/` : ""}${hexId}`;
-      const prompt =
-        mode === "solve"
-          ? buildAgentPrompt({
-              mode,
-              lessonTitle: solveTarget?.title ?? "习题",
-              description: "",
-              problemTitle: solveTarget?.title ?? "习题",
-              problem: solveTarget?.problem,
-              outputDir,
-            })
-          : buildAgentPrompt({
-              mode,
-              lessonTitle: selectedLessonDef.title,
-              description: selectedLessonDef.description,
-              outputDir,
-            });
-      const sessionResponse = await fetch(`${API_BASE_URL}/api/agent/session`, {
+  /** 配置 provider：用本机保存的模型设置（/settings 页编辑）下发后端，后端回落环境变量。 */
+  const configureProvider = async (): Promise<boolean> => {
+    const { ok, message } = await saveProviderToBackend(loadSavedProvider());
+    if (!ok) {
+      setError(
+        message.startsWith("无法连接") ? message : "模型未配置：请到「设置」页填写 Anthropic API Key。",
+      );
+      return false;
+    }
+    return true;
+  };
+
+  /** 建 opencode 会话并发送首条 prompt，成功后返回会话数据；失败已 setError。 */
+  const openSession = async (prompt: string, outputDir?: string) => {
+    const dir =
+      outputDir ??
+      `frontend/src/agent-output/${currentUser ? `${currentUser}/` : ""}${generateHexId()}`;
+    const hexId = dir.split("/").pop() ?? generateHexId();
+    outputDirRef.current = dir;
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/agent/session`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, hex_id: hexId }),
       });
-      const sessionData = await sessionResponse.json();
-      if (!sessionResponse.ok) {
-        setError(`发起生成失败：${sessionData.detail ?? sessionResponse.statusText}`);
-        setGenerating(false);
-        setRunState(createInitialState(mode));
-        doneRef.current = false;
-        return;
+      const data = await response.json();
+      if (!response.ok) {
+        setError(`发起生成失败：${data.detail ?? response.statusText}`);
+        return null;
       }
-      sessionIdRef.current = sessionData.session_id;
-
-      // 3. 订阅后端转发的 SSE 事件流
-      const source = new EventSource(`${API_BASE_URL}/api/agent/events`);
-      eventSourceRef.current = source;
-      source.onmessage = (event) => {
-        setRawEvents((prev) => [...prev.slice(-39), event.data]);
-        const parsed = parseSseData(event.data);
-        if (parsed) {
-          setRunState((prev) => reduceAgentEvent(prev, parsed, sessionIdRef.current ?? undefined));
-        }
-      };
-      source.onerror = () => {
-        // 连接彻底断开（非重连中）且任务未完成：明确提示，避免静默卡住。
-        if (source.readyState === EventSource.CLOSED && !doneRef.current) {
-          setError("与 Agent 的连接已断开，请重新生成。");
-          setGenerating(false);
-          closeEventSource();
-        }
-      };
+      sessionIdRef.current = data.session_id;
+      return data;
     } catch (err) {
       setError(`无法连接后端（${API_BASE_URL}）：${String(err)}`);
+      return null;
+    }
+  };
+
+  /** 订阅后端转发的 SSE 事件流（追问多轮间保持同一连接，不重建）。 */
+  const subscribeSse = () => {
+    const source = new EventSource(`${API_BASE_URL}/api/agent/events`);
+    eventSourceRef.current = source;
+    source.onmessage = (event) => {
+      setRawEvents((prev) => [...prev.slice(-39), event.data]);
+      const parsed = parseSseData(event.data);
+      if (parsed) {
+        setRunState((prev) => reduceAgentEvent(prev, parsed, sessionIdRef.current ?? undefined));
+      }
+    };
+    source.onerror = () => {
+      // 连接彻底断开（非重连中）且任务未完成：明确提示，避免静默卡住。
+      if (source.readyState === EventSource.CLOSED && !doneRef.current) {
+        setError("与 Agent 的连接已断开，请重新生成。");
+        setGenerating(false);
+        closeEventSource();
+      }
+    };
+  };
+
+  /** 教研提需：开始追问。建会话 + 进 brainstorm，Agent 逐轮问细节。 */
+  const startElicitBrainstorm = async () => {
+    setError(null);
+    setOutputs(null);
+    setRawEvents([]);
+    doneRef.current = false;
+    setGenerating(true);
+    setRunState({
+      ...createInitialState("elicit"),
+      flow: [{ kind: "agent", text: "正在建立与 Agent 的连接…", ts: Date.now() }],
+    });
+
+    const ok = await configureProvider();
+    if (!ok) {
       setGenerating(false);
-      setRunState(createInitialState(mode));
+      setRunState(createInitialState("elicit"));
       doneRef.current = false;
+      return;
+    }
+
+    // 先确定本次请求专属隔离目录，再构建追问 prompt（Agent 需要知道最终写入位置）
+    const outputDir = `frontend/src/agent-output/${currentUser ? `${currentUser}/` : ""}${generateHexId()}`;
+    const prompt = buildBrainstormInitPrompt(requirement.trim(), outputDir);
+    const sessionData = await openSession(prompt, outputDir);
+    if (!sessionData) {
+      setGenerating(false);
+      setRunState(createInitialState("elicit"));
+      doneRef.current = false;
+      return;
+    }
+
+    // 进入追问阶段：session.idle 变为"本轮结束"（agent 问完一个问题在等回答）
+    setActiveRunHex(hexOfDir(outputDir));
+    // 首次提出需求 → 立刻在左侧新建话题（临时标题用需求开头，LLM 短名完成后覆盖）
+    reportRun(hexOfDir(outputDir), deriveTempTitle(), "generating");
+    setPhase("brainstorm");
+    setRunState((s) => activateBrainstorm(s));
+    subscribeSse();
+  };
+
+  /** 习题求解：直接开始生成（AI 自己解题并通过判题，再交互呈现）。 */
+  const startSolveGeneration = async () => {
+    setError(null);
+    setOutputs(null);
+    setRawEvents([]);
+    doneRef.current = false;
+    setGenerating(true);
+    setRunState({
+      ...createInitialState("solve"),
+      flow: [{ kind: "agent", text: "正在建立与 Agent 的连接…", ts: Date.now() }],
+    });
+
+    const ok = await configureProvider();
+    if (!ok) {
+      setGenerating(false);
+      setRunState(createInitialState("solve"));
+      doneRef.current = false;
+      return;
+    }
+
+    const prompt = buildAgentPrompt({
+      mode: "solve",
+      lessonTitle: solveTarget?.title ?? "习题",
+      description: "",
+      problemTitle: solveTarget?.title ?? "习题",
+      problem: solveTarget?.problem,
+      outputDir: outputDirRef.current ?? "frontend/src/agent-output/",
+    });
+    const sessionData = await openSession(prompt);
+    if (!sessionData) {
+      setGenerating(false);
+      setRunState(createInitialState("solve"));
+      doneRef.current = false;
+      return;
+    }
+    if (outputDirRef.current) {
+      setActiveRunHex(hexOfDir(outputDirRef.current));
+      // 开始生成 → 立刻在左侧新建话题（临时标题用例题/导入题名，LLM 短名完成后覆盖）
+      reportRun(hexOfDir(outputDirRef.current), solveTarget?.title ?? deriveTempTitle(), "generating");
+    }
+    subscribeSse();
+  };
+
+  /** 追问阶段：老师回答 Agent 的追问（每轮一次 prompt_async，同一会话延续上下文）。
+   *  text 缺省取底部输入框草稿；点选项按钮时直接传选项文本。 */
+  const sendBrainstormAnswer = async (answerText?: string) => {
+    const text = (answerText ?? draft).trim();
+    if (!text || sending || !sessionIdRef.current || !runState.brainstormTurnEnded) return;
+    setSending(true);
+    // 把回答记到最近一轮追问上（若 Agent 还没问就补答，挂到占位问题）
+    setQa((current) => {
+      const copy = [...current];
+      const last = copy[copy.length - 1];
+      if (last && !last.answer) {
+        copy[copy.length - 1] = { ...last, answer: text };
+      } else {
+        copy.push({ question: "（老师补充说明）", answer: text });
+      }
+      return copy;
+    });
+    setDraft("");
+    setRunState((s) => resetBrainstormTurn(s));
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/agent/session/${sessionIdRef.current}/message`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: buildBrainstormAnswerPrompt(text) }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        setError(`发送回答失败：${data?.detail ?? response.statusText}`);
+      }
+    } catch (err) {
+      setError(`发送回答失败：${String(err)}`);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  /** 点选项按钮：直接把该选项作为老师的回答发送（免去复制粘贴）。 */
+  const pickBrainstormOption = (option: string) => {
+    void sendBrainstormAnswer(option);
+  };
+
+  /** 追问收敛后：整合需求 + 全部追问记录，进入五步生成（复用同一会话）。 */
+  const startGenerateFromBrainstorm = async () => {
+    if (sending || !runState.brainstormTurnEnded || !sessionIdRef.current || qa.length === 0) return;
+    setSending(true);
+    setPhase("generate");
+    setRunState((s) => endBrainstorm(s));
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/agent/session/${sessionIdRef.current}/message`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: buildBrainstormGeneratePrompt({
+            requirement: requirement.trim(),
+            qa,
+            lessonTitle: requirementTitle(),
+            outputDir: outputDirRef.current ?? "frontend/src/agent-output/",
+          }),
+        }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        setError(`开始生成失败：${data?.detail ?? response.statusText}`);
+      }
+    } catch (err) {
+      setError(`开始生成失败：${String(err)}`);
+    } finally {
+      setSending(false);
     }
   };
 
@@ -344,6 +670,22 @@ export default function GenerateAgentPage() {
       .filter((item) => item.status !== "pending" || item.summary);
     return JSON.stringify(events, null, 2);
   }, [runState.steps, runState.statuses, runState.summaries]);
+
+  /** 导入对话框：Markdown 实时解析预览（失败则整段当题目描述用）。 */
+  const importPreview = useMemo(() => parseProblemMarkdown(importedMarkdown), [importedMarkdown]);
+  const importReady = (importedMarkdown.trim().length ?? 0) >= 20;
+
+  const confirmImport = () => {
+    const parsed = importPreview;
+    if (!parsed) return;
+    const firstLine = importedMarkdown
+      .split(/\r?\n/)
+      .find((line) => line.trim().startsWith("#"))?.replace(/^#+\s*/, "")
+      .trim();
+    setImportedProblem({ title: firstLine || "导入题目", problem: parsed });
+    setImportDialogOpen(false);
+    resetRun("solve");
+  };
 
   return (
     <section className="generate-page" aria-label="动画生成控制台">
@@ -355,242 +697,103 @@ export default function GenerateAgentPage() {
             选择一个课时，点击"开始生成"，OpenCode Agent 会按 Skill 五步流程逐步执行，并把步骤摘要与执行细节实时回传。
           </p>
         </div>
-        <Link className="generate-back-link" to="/chapters/sorting/lessons/bubble-sort">
-          <FlaskConical size={16} />
-          查看冒泡排序课时页
-        </Link>
       </header>
 
       <div className="generate-grid">
         <aside className="generate-side" aria-label="生成设置">
+          {/* 上段：助手选择（Cherry Studio：切换"助手"） */}
           <div className="generate-side-title">
             <Bot size={18} />
-            <strong>生成模式</strong>
+            <strong>助手选择</strong>
           </div>
-          <div className="generate-mode-list">
+          <div className="generate-assistant-seg" role="tablist" aria-label="生成模式">
             {AGENT_MODES.map((item) => (
-              <label
-                className={`generate-mode-card ${mode === item.key ? "selected" : ""}`}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === item.key}
+                className={`generate-assistant-seg-btn ${mode === item.key ? "selected" : ""}`}
                 key={item.key}
+                onClick={() => {
+                  if (mode === item.key) return;
+                  setMode(item.key);
+                  resetRun(item.key);
+                  void fetchRuns();
+                }}
               >
-                <input
-                  type="radio"
-                  name="agent-mode"
-                  value={item.key}
-                  checked={mode === item.key}
-                  onChange={() => {
-                    setMode(item.key);
-                    resetRun();
-                  }}
-                />
-                <span className="generate-mode-card-text">
-                  <strong>{item.label}</strong>
-                  <small>{item.hint}</small>
-                </span>
-              </label>
+                {item.key === "elicit" ? <Sparkles size={14} /> : <FileText size={14} />}
+                {item.label}
+              </button>
             ))}
           </div>
 
-          {mode === "elicit" ? (
-            <>
-              <div className="generate-side-title">
-                <Bot size={18} />
-                <strong>选择课时</strong>
-              </div>
-              <div className="generate-lesson-list">
-                {LESSON_OPTIONS.map((lesson) => (
-                  <label
-                    className={`generate-lesson-card ${selectedLesson === lesson.id ? "selected" : ""}`}
-                    key={lesson.id}
-                  >
-                    <input
-                      type="radio"
-                      name="lesson"
-                      value={lesson.id}
-                      checked={selectedLesson === lesson.id}
-                      onChange={() => {
-                        setSelectedLesson(lesson.id);
-                        resetRun();
-                      }}
-                    />
-                    <span className="generate-lesson-card-title">
-                      <strong>{lesson.title}</strong>
-                      <small>{lesson.summary}</small>
-                    </span>
-                    <span className={`generate-lesson-badge ${lesson.ready ? "ready" : "planned"}`}>
-                      {lesson.ready ? "已接入" : "待生成"}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="generate-side-title">
-                <Bot size={18} />
-                <strong>选择例题</strong>
-              </div>
-              <div className="generate-lesson-list">
-                {EXAMPLE_PROBLEMS.map((problem) => (
-                  <label
-                    className={`generate-lesson-card ${!importedProblem && selectedProblemId === problem.id ? "selected" : ""}`}
-                    key={problem.id}
-                  >
-                    <input
-                      type="radio"
-                      name="example"
-                      value={problem.id}
-                      checked={!importedProblem && selectedProblemId === problem.id}
-                      onChange={() => {
-                        setSelectedProblemId(problem.id);
-                        setImportedProblem(null);
-                        resetRun();
-                      }}
-                    />
-                    <span className="generate-lesson-card-title">
-                      <strong>{problem.title}</strong>
-                      <small>{problem.rendererHint}</small>
-                    </span>
-                    <span className="generate-lesson-badge ready">{problem.difficulty}</span>
-                  </label>
-                ))}
-              </div>
-
-              <div className="generate-import">
-                <div className="generate-import-head">
-                  <span className="generate-import-title">导入 Markdown 题目</span>
-                  {importedProblem ? (
-                    <span className="generate-import-ok">
-                      <CheckCircle2 size={13} />
-                      已导入：{importedProblem.title}
-                    </span>
-                  ) : (
-                    <span className="generate-import-hint">粘贴题目描述</span>
-                  )}
-                </div>
-                <textarea
-                  className="generate-import-textarea"
-                  value={importedMarkdown}
-                  onChange={(event) => setImportedMarkdown(event.target.value)}
-                  placeholder={"## 题目描述\n…\n\n## 输入格式\n…\n\n## 输出格式\n…\n\n## 样例输入\n```\n…\n```\n\n## 样例输出\n```\n…\n```"}
-                  spellCheck={false}
-                  rows={5}
-                />
-                <div className="generate-import-actions">
+          {/* 下段：历史话题（Cherry Studio：选择"话题"） */}
+          <div className="generate-topic-head">
+            <strong>历史话题</strong>
+            <button
+              type="button"
+              className="generate-topic-new"
+              onClick={() => {
+                resetRun();
+                setActiveRunHex(null);
+              }}
+              title="新建一个话题（回到输入阶段）"
+            >
+              <Play size={13} />
+              新建
+            </button>
+          </div>
+          <div className="generate-topic-list" aria-label="历史话题">
+            {runs === null ? (
+              <p className="generate-topic-empty">加载中…</p>
+            ) : runs.length === 0 ? (
+              <p className="generate-topic-empty">还没有生成记录。选一个助手，在下方输入需求开始。</p>
+            ) : (
+              runs.map((run) => {
+                const active = activeRunHex === run.hex_id;
+                const clickable = run.files.length > 0 && run.status === "done";
+                return (
                   <button
                     type="button"
-                    className="generate-import-btn"
+                    key={run.hex_id}
+                    className={`generate-topic-item ${active ? "active" : ""} ${clickable ? "" : "locked"}`}
+                    title={
+                      clickable
+                        ? "打开这个互动实验"
+                        : run.status === "error"
+                          ? "本次生成失败"
+                          : run.status === "generating"
+                            ? "生成中"
+                            : "还没有可用产物"
+                    }
                     onClick={() => {
-                      const parsed = parseProblemMarkdown(importedMarkdown);
-                      if (parsed) {
-                        const firstLine = importedMarkdown
-                          .split(/\r?\n/)
-                          .find((line) => line.trim().startsWith("#"))?.replace(/^#+\s*/, "")
-                          .trim();
-                        setImportedProblem({ title: firstLine || "导入题目", problem: parsed });
-                      } else {
-                        setImportedProblem(null);
-                      }
-                      resetRun();
+                      if (!clickable) return;
+                      setActiveRunHex(run.hex_id);
+                      navigate(`/interactive/agent-output?file=${encodeURIComponent(run.files[0])}`);
                     }}
-                    disabled={!importedMarkdown.trim()}
                   >
-                    <FlaskConical size={14} />
-                    解析并用作求解题目
+                    <span className="generate-topic-item-title">
+                      <span
+                        className={`generate-topic-status ${run.status}`}
+                        aria-hidden="true"
+                      />
+                      <span className="generate-topic-name">{run.title}</span>
+                    </span>
+                    <span className="generate-topic-meta">
+                      <span className={`generate-topic-mode ${run.mode}`}>
+                        {run.mode === "solve" ? "求解" : "提需"}
+                      </span>
+                      <span className="generate-topic-time">{runTimeLabel(run.created_at)}</span>
+                    </span>
                   </button>
-                </div>
-              </div>
-            </>
-          )}
-
-          <button
-            type="button"
-            className="generate-start-button"
-            disabled={generating}
-            onClick={startGeneration}
-          >
-            {generating ? <Loader2 className="spin" size={24} /> : <Play size={24} />}
-            {generating ? "生成中…" : "开始生成"}
-          </button>
-
-          <button
-            type="button"
-            className="generate-settings-toggle"
-            onClick={() => setSettingsOpen((value) => !value)}
-            aria-expanded={settingsOpen}
-          >
-            <Settings2 size={15} />
-            模型设置
-            <ChevronDown size={14} className={settingsOpen ? "" : "generate-settings-caret"} />
-          </button>
-
-          {settingsOpen && (
-            <div className="generate-settings">
-              <p className="generate-settings-note">
-                填写后自动保存在本机浏览器，下次打开自动填充；点「保存并应用」立即推送到后端生效。
-              </p>
-              <label>
-                <span>Anthropic API Key</span>
-                <input
-                  type="password"
-                  value={apiKey}
-                  onChange={(e) => {
-                    setApiKey(e.target.value);
-                    persistProviderSetting("apiKey", e.target.value);
-                  }}
-                  placeholder="sk-ant-…（留空则用后端环境变量）"
-                />
-              </label>
-              <label>
-                <span>API Base URL（可选，代理/中转地址）</span>
-                <input
-                  type="text"
-                  value={baseUrl}
-                  onChange={(e) => {
-                    setBaseUrl(e.target.value);
-                    persistProviderSetting("baseUrl", e.target.value);
-                  }}
-                  placeholder="https://api.anthropic.com（默认）"
-                />
-              </label>
-              <label>
-                <span>模型</span>
-                <input
-                  type="text"
-                  value={model}
-                  onChange={(e) => {
-                    setModel(e.target.value);
-                    persistProviderSetting("model", e.target.value);
-                  }}
-                  placeholder="anthropic/claude-sonnet-4-5"
-                />
-              </label>
-              <div className="generate-settings-actions">
-                <button type="button" className="generate-settings-save" onClick={saveProvider}>
-                  保存并应用
-                </button>
-                <button type="button" className="generate-settings-clear" onClick={clearSavedProvider}>
-                  清除已保存
-                </button>
-              </div>
-              {providerMsg && <p className="generate-settings-msg">{providerMsg}</p>}
-            </div>
-          )}
-
-          {error && (
-            <p className="generate-error" role="alert">
-              {error}
-            </p>
-          )}
-          <p className="generate-hint">
-            真实接入：OpenCode Agent 在项目根运行，自动调用 algorithm-interactive-builder Skill，按事件契约实时回传。
-          </p>
-          <p className="generate-hint">
-            目标课时：<strong>{selectedLessonDef?.title}</strong>
-          </p>
+                );
+              })
+            )}
+          </div>
         </aside>
 
-        <div className="generate-agent" aria-label="Agent 执行面板">
+        <div className="generate-right">
+          <div className="generate-run" aria-label="Agent 执行面板">
           <div className="generate-agent-head">
             <div className="generate-agent-title">
               <Sparkles size={18} />
@@ -600,6 +803,8 @@ export default function GenerateAgentPage() {
                   <span className="failed">生成失败</span>
                 ) : finished ? (
                   <span className="done">生成完成</span>
+                ) : mode === "elicit" && phase === "brainstorm" ? (
+                  <span className="running">追问中</span>
                 ) : generating ? (
                   <span className="running">执行中</span>
                 ) : (
@@ -609,6 +814,165 @@ export default function GenerateAgentPage() {
             </div>
           </div>
 
+          {/* 输入阶段起点面（"新建话题"后的第一步） */}
+          {showInputPane && (
+            mode === "elicit" ? (
+              <div className="generate-input-pane elicit">
+                <div className="generate-input-pane-icon">
+                  <Sparkles size={20} />
+                </div>
+                <h3>教研提需</h3>
+                <p>
+                  在下方输入框用一段话（或 Markdown）描述你想做的互动课时，可以很模糊。点「开始追问」后，
+                  Agent 会逐轮追问教学目标、孩子怎么操作、反馈方式等细节，问清楚后再自动生成。
+                </p>
+                <p className="generate-input-pane-hint">想从已有课程入手？点左侧历史话题直接打开之前生成的作品。</p>
+              </div>
+            ) : (
+              <div className="generate-input-pane solve">
+                <div className="generate-input-pane-icon">
+                  <FileText size={20} />
+                </div>
+                <h3>习题求解</h3>
+                <p>选一道例题（或导入自己的 Markdown 题目），AI 自己解题并通过判题，再把思路做成互动实验。</p>
+                <div className="generate-lesson-list">
+                  {EXAMPLE_PROBLEMS.map((problem) => (
+                    <label
+                      className={`generate-lesson-card ${!importedProblem && selectedProblemId === problem.id ? "selected" : ""}`}
+                      key={problem.id}
+                    >
+                      <input
+                        type="radio"
+                        name="example"
+                        value={problem.id}
+                        checked={!importedProblem && selectedProblemId === problem.id}
+                        onChange={() => {
+                          setSelectedProblemId(problem.id);
+                          setImportedProblem(null);
+                          resetRun("solve");
+                        }}
+                      />
+                      <span className="generate-lesson-card-title">
+                        <strong>{problem.title}</strong>
+                        <small>{problem.rendererHint}</small>
+                      </span>
+                      <span className="generate-lesson-badge ready">{problem.difficulty}</span>
+                    </label>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="generate-import-btn generate-import-open"
+                  onClick={() => setImportDialogOpen(true)}
+                >
+                  <FileText size={14} />
+                  导入 Markdown 题目
+                </button>
+                {importedProblem && (
+                  <div className="generate-imported-card">
+                    <div className="generate-imported-card-title">
+                      <CheckCircle2 size={14} />
+                      <strong>{importedProblem.title}</strong>
+                    </div>
+                    <span className="generate-imported-badge">已导入</span>
+                    <button
+                      type="button"
+                      className="generate-imported-remove"
+                      onClick={() => {
+                        setImportedProblem(null);
+                        setImportedMarkdown("");
+                        resetRun("solve");
+                      }}
+                    >
+                      <X size={13} />
+                      移除
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
+          )}
+
+          {/* 需求描述卡（追问/生成阶段可见，可折叠回看） */}
+          {mode === "elicit" && phase !== "input" && (
+            <details className="requirement-card" open>
+              <summary>
+                <strong>需求描述</strong>
+                <span>{requirementTitle()}</span>
+              </summary>
+              <div className="requirement-card-body">
+                <MarkdownText>{requirement.trim()}</MarkdownText>
+              </div>
+            </details>
+          )}
+
+          {/* 思路追问（brainstorm）：对话流显示在运行区，输入框在底部 composer */}
+          {mode === "elicit" && phase === "brainstorm" && (
+            <section className="brainstorm" aria-label="思路追问">
+              <div className="brainstorm-head">
+                <strong>
+                  <MessageSquare size={16} />
+                  思路追问
+                </strong>
+                <span className="brainstorm-phase-badge">追问中 · 已问 {qa.length} 轮</span>
+              </div>
+              <div className="brainstorm-chat">
+                {qaBubbles.map((bubble, index) => (
+                  <div className={`brainstorm-msg ${bubble.role}`} key={index}>
+                    <div className="bubble">
+                      <MarkdownText className="markdown-text bubble-markdown">{bubble.text}</MarkdownText>
+                      {bubble.role === "agent" && bubble.options && bubble.options.length > 0 && (
+                        <div className="brainstorm-options">
+                          {bubble.options.map((option) => {
+                            const disabled = sending || !runState.brainstormTurnEnded || !!bubble.answer;
+                            return (
+                              <button
+                                type="button"
+                                key={option}
+                                className="brainstorm-option"
+                                disabled={disabled}
+                                title={disabled ? "已回答或 Agent 提问中" : "点一下即发送该选项"}
+                                onClick={() => pickBrainstormOption(option)}
+                              >
+                                {option}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {pendingBubble && (
+                  <div className="brainstorm-msg agent">
+                    <div className="bubble">
+                      <MarkdownText className="markdown-text bubble-markdown">{pendingBubble}</MarkdownText>
+                      {pendingOptions.length > 0 && (
+                        <div className="brainstorm-options">
+                          {pendingOptions.map((option) => (
+                            <button type="button" key={option} className="brainstorm-option" disabled title="Agent 提问中，稍后可点击">
+                              {option}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <span className="brainstorm-cursor" aria-hidden="true" />
+                    </div>
+                  </div>
+                )}
+                {runState.brainstormTurnEnded && qa.length > 0 && (
+                  <p className="brainstorm-wait-hint">
+                    {qa[qa.length - 1].options?.length && !qa[qa.length - 1].answer
+                      ? "点上方选项按钮直接选择，或在下方输入框手动输入回答；也可点「开始生成」结束追问。"
+                      : "Agent 在等你的回答——在下方输入框回答后发送，或点「开始生成」结束追问直接生成。"}
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
+
+          {showRunView && (
+            <>
           <ol className="generate-step-list">
             {runState.steps.length === 0 && !runState.error ? (
               <li className="generate-step-card pending generate-step-waiting">
@@ -696,7 +1060,7 @@ export default function GenerateAgentPage() {
               <div className="generate-output-actions">
                 <Link
                   className="generate-output-link"
-                  to={`/interactive/agent-output?file=${encodeURIComponent(outputs.files[0])}`}
+                  to={`/interactive/agent-output?file=${encodeURIComponent(thisRunFiles[0] ?? outputs.files[0])}`}
                 >
                   <Play size={16} />
                   进入产物交互页
@@ -720,7 +1084,7 @@ export default function GenerateAgentPage() {
                     : "Agent 已按 Skill 五步流程产出 spec 到 agent-output/ 目录，视频可作为互动兜底。"}
                 </span>
               </div>
-              <button type="button" onClick={resetRun}>
+              <button type="button" onClick={() => resetRun()}>
                 <RotateCcw size={18} />
                 重新生成
               </button>
@@ -747,8 +1111,256 @@ export default function GenerateAgentPage() {
             </pre>
             <pre className="generate-contract-json">{contractJson || "// 阶段标记解析结果"}</pre>
           </details>
+            </>
+          )}
+
+          {mode === "elicit" && phase === "input" && (
+            <ol className="generate-step-list">
+              <li className="generate-step-card pending generate-step-waiting">
+                <div className="generate-step-head">
+                  <span className="generate-step-index">
+                    <MessageSquare size={14} />
+                  </span>
+                  <strong>在下方输入框填写需求 → 点「开始追问」</strong>
+                </div>
+                <p className="generate-step-summary">
+                  Agent 会先逐轮追问教学需求（一次一个问题），确认后再按五步流程自动生成互动实验。
+                </p>
+              </li>
+            </ol>
+          )}
+          </div>
+
+          {/* 底部 composer：输入 + 主操作（Cherry Studio 风格，固定在右列底部） */}
+          <div className="generate-composer" aria-label="输入与操作">
+            {mode === "elicit" && phase === "input" && (
+              <div className="generate-composer-templates">
+                <span>从模板开始：</span>
+                {REQUIREMENT_TEMPLATES.map((template) => (
+                  <button
+                    type="button"
+                    className="requirement-template-chip"
+                    key={template.id}
+                    onClick={() => setRequirement(template.text)}
+                  >
+                    {template.title}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="generate-composer-row">
+              <textarea
+                className="generate-composer-input"
+                value={composerValue}
+                onChange={(event) => setComposerValue(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    if (mode === "elicit" && phase === "input") {
+                      void startGeneration();
+                    } else if (mode === "elicit" && phase === "brainstorm" && runState.brainstormTurnEnded) {
+                      void sendBrainstormAnswer();
+                    }
+                  }
+                }}
+                placeholder={composerPlaceholder}
+                disabled={composerDisabled}
+                rows={1}
+              />
+              <div className="generate-composer-actions">
+                {mode === "elicit" && phase === "input" && (
+                  <button
+                    type="button"
+                    className="generate-composer-primary"
+                    onClick={startGeneration}
+                    disabled={generating || !requirement.trim()}
+                  >
+                    {generating ? <Loader2 className="spin" size={16} /> : <Play size={16} />}
+                    {generating ? "处理中…" : "开始追问"}
+                  </button>
+                )}
+                {mode === "elicit" && phase === "brainstorm" && (
+                  <>
+                    <button
+                      type="button"
+                      className="generate-composer-ghost"
+                      onClick={startGenerateFromBrainstorm}
+                      disabled={!runState.brainstormTurnEnded || qa.length === 0 || sending}
+                    >
+                      <Play size={16} />
+                      开始生成
+                    </button>
+                    <button
+                      type="button"
+                      className="generate-composer-primary"
+                      onClick={() => sendBrainstormAnswer()}
+                      disabled={!draft.trim() || !runState.brainstormTurnEnded || sending}
+                    >
+                      <Send size={16} />
+                      发送
+                    </button>
+                  </>
+                )}
+                {mode === "elicit" && phase === "generate" && (
+                  <button type="button" className="generate-composer-primary" disabled>
+                    <Loader2 className="spin" size={16} />
+                    生成中…
+                  </button>
+                )}
+                {mode === "solve" && (
+                  <button
+                    type="button"
+                    className="generate-composer-primary"
+                    onClick={startGeneration}
+                    disabled={generating || !solveTarget}
+                  >
+                    {generating ? <Loader2 className="spin" size={16} /> : <Play size={16} />}
+                    {generating ? "处理中…" : "开始生成"}
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="generate-composer-meta">
+              <span className="generate-composer-meta-target">
+                {mode === "elicit" ? (
+                  <>
+                    目标课时：<strong>{requirementTitle()}</strong>
+                  </>
+                ) : solveTarget ? (
+                  <>
+                    求解题目：<strong>{solveTarget.title}</strong>
+                  </>
+                ) : (
+                  "请选择一道例题，或导入 Markdown 题目。"
+                )}
+              </span>
+              {mode === "elicit" && phase === "brainstorm" && (
+                <span className="generate-composer-meta-hint">
+                  已问 {qa.length} 轮 · Enter 发送，Shift+Enter 换行
+                </span>
+              )}
+              {error && (
+                <span className="generate-composer-meta-error" role="alert">
+                  {error}
+                </span>
+              )}
+            </div>
+          </div>
         </div>
       </div>
+
+      {importDialogOpen && (
+        <div
+          className="import-dialog-overlay"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setImportDialogOpen(false);
+          }}
+        >
+          <div className="import-dialog" role="dialog" aria-modal="true" aria-label="导入 Markdown 题目">
+            <div className="import-dialog-header">
+              <strong>
+                <FileText size={16} />
+                导入 Markdown 题目
+              </strong>
+              <button
+                type="button"
+                className="import-dialog-close"
+                onClick={() => setImportDialogOpen(false)}
+                aria-label="关闭"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="import-dialog-body">
+              <div className="import-dialog-pane import-dialog-editor">
+                <span className="import-dialog-pane-label">Markdown 题目</span>
+                <textarea
+                  className="import-dialog-textarea"
+                  value={importedMarkdown}
+                  onChange={(event) => setImportedMarkdown(event.target.value)}
+                  placeholder={"## 题目描述\n…\n\n## 输入格式\n…\n\n## 输出格式\n…\n\n## 样例输入\n```\n…\n```\n\n## 样例输出\n```\n…\n```"}
+                  spellCheck={false}
+                />
+              </div>
+              <div className="import-dialog-pane import-dialog-preview">
+                <span className="import-dialog-pane-label">解析预览</span>
+                {!importedMarkdown.trim() ? (
+                  <p className="import-dialog-preview-empty">粘贴题目后这里会实时显示解析结果。</p>
+                ) : importPreview ? (
+                  <div className="import-preview-content">
+                    {importPreview.statement && (
+                      <section>
+                        <h4>题目描述</h4>
+                        <p>{importPreview.statement}</p>
+                      </section>
+                    )}
+                    {importPreview.inputFormat && (
+                      <section>
+                        <h4>输入格式</h4>
+                        <p>{importPreview.inputFormat}</p>
+                      </section>
+                    )}
+                    {importPreview.outputFormat && (
+                      <section>
+                        <h4>输出格式</h4>
+                        <p>{importPreview.outputFormat}</p>
+                      </section>
+                    )}
+                    {importPreview.samples.length > 0 && (
+                      <section>
+                        <h4>样例</h4>
+                        {importPreview.samples.map((sample, index) => (
+                          <div className="import-preview-sample" key={index}>
+                            <div>
+                              <span>输入 {index + 1}</span>
+                              <pre>{sample.input}</pre>
+                            </div>
+                            <div>
+                              <span>输出 {index + 1}</span>
+                              <pre>{sample.output}</pre>
+                            </div>
+                          </div>
+                        ))}
+                      </section>
+                    )}
+                    {importPreview.constraints && (
+                      <section>
+                        <h4>数据范围</h4>
+                        <p>{importPreview.constraints}</p>
+                      </section>
+                    )}
+                  </div>
+                ) : (
+                  <p className="import-dialog-preview-error">
+                    内容太短，无法解析。请粘贴完整的 Markdown 题目（≥20 字符）。
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="import-dialog-footer">
+              <span className="import-dialog-count">{importedMarkdown.length} 字符</span>
+              <div className="import-dialog-actions">
+                <button
+                  type="button"
+                  className="import-dialog-cancel"
+                  onClick={() => setImportDialogOpen(false)}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="import-dialog-confirm"
+                  onClick={confirmImport}
+                  disabled={!importReady || !importPreview}
+                >
+                  确认使用此题目
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

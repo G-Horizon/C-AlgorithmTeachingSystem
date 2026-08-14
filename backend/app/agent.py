@@ -36,6 +36,27 @@ PORTS_PATH = PROJECT_ROOT / "backend" / ".opencode-ports.json"
 
 DEFAULT_MODEL = os.getenv("OPENCODE_DEFAULT_MODEL", "anthropic/claude-sonnet-4-5")
 
+# opencode go（OpenAI 兼容端点 /v1/chat/completions）默认调试配置：
+# 表单 / 环境变量都留空时回落使用，serve 启动即用这套。baseURL 是 AI SDK 要求的根地址
+# （SDK 自己拼 /chat/completions），用户粘贴的完整端点会自动截断。
+# ⚠️ API Key 不写在这里（避免随仓库泄露），从环境变量 / 项目 .env.local 读取。
+DEFAULT_GO_PROVIDER = "opencodego"
+DEFAULT_GO_BASE_URL = "https://opencode.ai/zen/go/v1"
+DEFAULT_GO_MODEL = "opencodego/deepseek-v4-flash"
+# opencode.json 里 options.apiKey 用这个占位，serve 启动时从 OPENCODE_GO_KEY 环境变量解析。
+OPENCODE_GO_KEY_ENV = "OPENCODE_GO_KEY"
+
+
+def _resolve_go_key() -> str:
+    """读取 opencode go 的 API Key：环境变量 > 项目 .env.local > ANTHROPIC_API_KEY 兜底。
+    仅存于本机（.env.local 被 gitignore），不进入任何被 git 跟踪的文件。"""
+    return (
+        os.getenv(OPENCODE_GO_KEY_ENV, "")
+        or _env_local_value(OPENCODE_GO_KEY_ENV)
+        or _env_local_value("ANTHROPIC_API_KEY")
+        or os.getenv("ANTHROPIC_API_KEY", "")
+    )
+
 _AUTH_USERNAME = "opencode"
 
 # 消息 ID → role 映射（用于日志里区分 user 回显与 assistant 输出）
@@ -96,6 +117,20 @@ def _env_local_value(name: str) -> str | None:
     return None
 
 
+def _normalize_openai_base_url(url: str) -> str:
+    """AI SDK 的 openai-compatible baseURL 要根地址（/v1），SDK 自己拼 /chat/completions。
+    用户粘贴 `https://.../v1/chat/completions` 时截断成 `https://.../v1`。"""
+    url = (url or "").strip().rstrip("/")
+    if url.endswith("/chat/completions"):
+        return url[: -len("/chat/completions")]
+    return url
+
+
+def _is_openai_compatible_url(url: str) -> bool:
+    """判断一个 baseURL 是 OpenAI 兼容端点（/v1/chat/completions）而非 Anthropic 格式。"""
+    return "/chat/completions" in (url or "") or (url or "").rstrip("/").endswith("/v1")
+
+
 def _merge_provider_config(model: str, base_url: str) -> None:
     """把 provider 配置合并进项目根 opencode.json。
 
@@ -103,6 +138,12 @@ def _merge_provider_config(model: str, base_url: str) -> None:
     所以 baseURL / model / 模型注册必须写进启动配置。项目根 opencode.json 是
     全局共享的（实测所有 serve 都会加载它），符合"API key 全局共享"的决策。
     保留已有的 $schema 与 skills.paths，不破坏其它字段。
+
+    两种 provider：
+    - Anthropic 格式（默认）：写 provider.anthropic，key 走运行时 /auth/anthropic，不落盘。
+    - OpenAI 兼容端点（opencode go 等）：写 provider.opencodego（@ai-sdk/openai-compatible），
+      options.apiKey 用 {env:OPENCODE_GO_KEY} 占位（serve 启动时从环境变量注入），
+      baseURL 自动截断 /chat/completions，保证真实 key 不进任何被 git 跟踪的文件。
     """
     cfg: dict = {}
     if OPENCODE_CONFIG_PATH.exists():
@@ -116,25 +157,50 @@ def _merge_provider_config(model: str, base_url: str) -> None:
     provider = cfg.get("provider")
     if not isinstance(provider, dict):
         provider = {}
-    anthropic = provider.get("anthropic")
-    if not isinstance(anthropic, dict):
-        anthropic = {}
-    options = anthropic.get("options")
-    if not isinstance(options, dict):
-        options = {}
-    if base_url:
-        options["baseURL"] = base_url
-    else:
-        options.pop("baseURL", None)
-    models = anthropic.get("models")
-    if not isinstance(models, dict):
-        models = {}
-    # 注册所选模型：tool_call 必须为 true，否则 agent 无法用工具调用。
     model_short = model.split("/")[-1]
-    models[model_short] = {"name": model_short, "tool_call": True}
-    anthropic["options"] = options
-    anthropic["models"] = models
-    provider["anthropic"] = anthropic
+    normalized = _normalize_openai_base_url(base_url)
+
+    if _is_openai_compatible_url(base_url):
+        entry = provider.get(DEFAULT_GO_PROVIDER)
+        if not isinstance(entry, dict):
+            entry = {}
+        options = entry.get("options")
+        if not isinstance(options, dict):
+            options = {}
+        options["baseURL"] = normalized
+        # key 不落盘：写 {env:OPENCODE_GO_KEY} 占位，serve 启动时从 OPENCODE_GO_KEY
+        # 环境变量解析（该变量由 _spawn 从 .env.local 注入），避免 API key 进 git。
+        options["apiKey"] = f"{{env:{OPENCODE_GO_KEY_ENV}}}"
+        models = entry.get("models")
+        if not isinstance(models, dict):
+            models = {}
+        # 注册所选模型：保留 tool_call 标记（opencode 需要显式开启工具调用）。
+        models[model_short] = {"name": model_short, "tool_call": True}
+        entry["npm"] = "@ai-sdk/openai-compatible"
+        entry["name"] = "OpenCode Go"
+        entry["options"] = options
+        entry["models"] = models
+        provider[DEFAULT_GO_PROVIDER] = entry
+    else:
+        anthropic = provider.get("anthropic")
+        if not isinstance(anthropic, dict):
+            anthropic = {}
+        options = anthropic.get("options")
+        if not isinstance(options, dict):
+            options = {}
+        if normalized:
+            options["baseURL"] = normalized
+        else:
+            options.pop("baseURL", None)
+        models = anthropic.get("models")
+        if not isinstance(models, dict):
+            models = {}
+        # 注册所选模型：tool_call 必须为 true，否则 agent 无法用工具调用。
+        models[model_short] = {"name": model_short, "tool_call": True}
+        anthropic["options"] = options
+        anthropic["models"] = models
+        provider["anthropic"] = anthropic
+
     cfg["provider"] = provider
     cfg["model"] = model
     OPENCODE_CONFIG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -182,6 +248,8 @@ class AgentManager:
         self.password = self._load_or_create_password()
         self._process: subprocess.Popen | None = None
         self._ready = False
+        # 最近一次 spawn 时注入的 go key（用于检测 key 变化需重启 serve；与 opencode.json 的占位区分）。
+        self._launched_go_key: str = ""
 
     def _load_or_create_password(self) -> str:
         """serve 密码按用户持久化到 backend/.opencode-<user>.password。"""
@@ -211,6 +279,18 @@ class AgentManager:
             # ANTHROPIC_BASE_URL），否则连 localhost serve 的请求会被误路由到代理端口。
             resp = httpx.get(f"{self.base_url}/global/health", auth=self._auth(), timeout=2.0, trust_env=False)
             return resp.status_code == 200
+        except Exception:
+            return False
+
+    def _base_url_reachable(self, url: str) -> bool:
+        """探测一个 Base URL 是否可达：收到任意 HTTP 响应即视为可达，仅网络错误判不可达。
+
+        只在 baseURL 覆盖值与现有配置不同时调用（正常点击生成不会触发网络探测）。
+        4xx/5xx（如 deepseek 的 401）也视为可达，因为服务在、只是需要鉴权。
+        """
+        try:
+            httpx.get(url, timeout=5.0, trust_env=False, headers={"User-Agent": "opencode-gateway-probe"})
+            return True
         except Exception:
             return False
 
@@ -277,8 +357,14 @@ class AgentManager:
         log_handle = open(SERVE_LOG_PATH, "a", encoding="utf-8")
         env = dict(os.environ)
         env["OPENCODE_SERVER_PASSWORD"] = self.password
+        # opencode.json 里 options.apiKey 是 {env:OPENCODE_GO_KEY} 占位，
+        # 启动时把本机 key（.env.local）注入 serve 环境，让它能解析出真实凭据。
+        go_key = _resolve_go_key()
+        if go_key:
+            env[OPENCODE_GO_KEY_ENV] = go_key
         # 关键：独立数据目录 → 独立会话存储（opencode.db）与 API key（auth.json）
         env["XDG_DATA_HOME"] = self.data_home
+        self._launched_go_key = go_key
         self._process = subprocess.Popen(
             [binary, "serve", "--port", str(self.port), "--hostname", self.host],
             cwd=str(PROJECT_ROOT),
@@ -303,53 +389,115 @@ class AgentManager:
         return {"ready": healthy, "port": self.port, "host": self.host, "username": self.username}
 
     def _current_provider_config(self) -> dict:
-        """读取 opencode.json 里当前生效的 model / baseURL（用于判断是否需重启）。"""
+        """读取 opencode.json 里当前生效的 model / baseURL / apiKey（用于判断是否需重启）。
+
+        opencodego（OpenAI 兼容）优先，其次 anthropic。
+        """
         try:
             parsed = json.loads(OPENCODE_CONFIG_PATH.read_text(encoding="utf-8"))
         except Exception:
             return {}
-        base_url = parsed.get("provider", {}).get("anthropic", {}).get("options", {}).get("baseURL")
-        return {"model": parsed.get("model"), "baseURL": base_url}
+        provider = parsed.get("provider", {})
+        for pid in (DEFAULT_GO_PROVIDER, "anthropic"):
+            entry = provider.get(pid)
+            if isinstance(entry, dict):
+                options = entry.get("options") or {}
+                return {
+                    "model": parsed.get("model"),
+                    "baseURL": options.get("baseURL"),
+                    "apiKey": options.get("apiKey"),
+                    "provider": pid,
+                }
+        return {}
 
     # ---------- provider 配置 ----------
 
     def configure_provider(self, api_key: str | None, base_url: str | None, model: str | None) -> dict:
-        """配置 Anthropic 凭据 + 可选 baseURL/模型，并让该用户的 serve 生效。
+        """配置模型凭据 + 可选 baseURL/模型，并让该用户的 serve 生效。
+
+        支持两种端点：Anthropic 格式（默认，key 走运行时 /auth/anthropic）与
+        OpenAI 兼容（opencode go，key 写进 opencode.json options.apiKey）。
+        表单 / 环境变量都留空时回落 DEFAULT_GO_*（opencode go 调试配置）。
 
         流程：key 校验 → 把 baseURL/model/模型注册写进项目根 opencode.json（全局共享）
-        → 重启该用户 serve 加载新配置 → 通过 /auth 写入运行时凭据（写进该用户独立的
-        XDG_DATA_HOME/auth.json）。baseURL 留空则走官方默认。
+        → 重启该用户 serve 加载新配置 → Anthropic 端点再通过 /auth 写入运行时凭据
+        （写进该用户独立的 XDG_DATA_HOME/auth.json）。
 
-        幂等优化：若 opencode.json 里已配置相同的 baseURL/model，且 serve 已在跑，
-        则跳过重启（只 PUT key），避免每次点击生成都白等 ~5s 的 serve 重启。
+        幂等优化：若 opencode.json 里已配置相同的 baseURL/model/key，且 serve 已在跑，
+        则跳过重启，避免每次点击生成都白等 ~5s 的 serve 重启。
         """
-        key = (api_key or "").strip() or os.getenv("ANTHROPIC_API_KEY", "")
+        key = (
+            (api_key or "").strip()
+            or _env_local_value("ANTHROPIC_API_KEY")
+            or os.getenv("ANTHROPIC_API_KEY", "")
+            or _resolve_go_key()
+        )
         if not key:
             raise HTTPException(
                 status_code=400,
-                detail="未配置 Anthropic API Key（请在「模型设置」填写，或设置环境变量 ANTHROPIC_API_KEY）。",
+                detail="未配置模型 API Key（请在「设置」页填写，或设置环境变量 OPENCODE_GO_KEY / ANTHROPIC_API_KEY）。",
             )
-        # baseURL 回落顺序：表单 > 项目 .env.local > 环境变量。
-        # uvicorn 的 --env-file 不会覆盖已存在的环境变量（本机可能被 cc-switch
-        # 全局 ANTHROPIC_BASE_URL 污染成 127.0.0.1:15721），所以直接读项目文件。
-        resolved_url = (base_url or "").strip() or _env_local_value("ANTHROPIC_BASE_URL") or os.getenv("ANTHROPIC_BASE_URL", "")
-        resolved_model = (model or "").strip() or DEFAULT_MODEL
+        # baseURL 回落顺序：表单 > 项目 .env.local > opencode go 默认。
+        # 不读系统环境变量 ANTHROPIC_BASE_URL：本机被 cc-switch 全局代理污染成
+        # 127.0.0.1:15721，会覆盖掉 go 默认并把请求带偏到错误端点。想换地址走表单/设置页。
+        resolved_url = (
+            (base_url or "").strip()
+            or _env_local_value("ANTHROPIC_BASE_URL")
+            or DEFAULT_GO_BASE_URL
+        )
+        resolved_model = (
+            (model or "").strip()
+            or _env_local_value("OPENCODE_DEFAULT_MODEL")
+            or DEFAULT_GO_MODEL
+        )
+        resolved_is_openai = _is_openai_compatible_url(resolved_url)
+        if resolved_is_openai:
+            resolved_url = _normalize_openai_base_url(resolved_url)
+        # opencode 的 config model 字段必须是 "provider/model" 全名；裸模型名（如
+        # deepseek-v4-flash）会被当作 providerID 解析、id 为空，导致会话卡在 0 token
+        # 且不输出任何事件。这里把裸名补上 provider 前缀，保证模型可解析。
+        if "/" not in resolved_model:
+            resolved_model = f"{DEFAULT_GO_PROVIDER}/{resolved_model}" if resolved_is_openai else f"anthropic/{resolved_model}"
 
         current = self._current_provider_config()
+        # 前端本地存储里可能存着过期/错误的 Base URL（比如无法访问的中转地址）。
+        # 覆盖地址若不可达则直接拒绝，保留现有已知可用的配置，避免点一次生成就把
+        # 可用配置改坏（此前表现为会话 0 token、静默无输出）。
+        base_url_override = (base_url or "").strip()
+        if (
+            base_url_override
+            and base_url_override != current.get("baseURL")
+            and not self._base_url_reachable(_normalize_openai_base_url(base_url_override))
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"指定的 Base URL 无法访问（{base_url_override}），已保留现有配置。"
+                    "请在「模型设置」清空 Base URL（将回退到默认配置），或填写正确的地址。"
+                ),
+            )
         config_changed = current.get("model") != resolved_model or current.get("baseURL") != resolved_url
+        # opencode go 的 key 靠 serve 启动时注入的 OPENCODE_GO_KEY 环境变量（opencode.json 里是
+        # {env:...} 占位，不含真实值），key 变化必须重启 serve 才能生效。
+        if resolved_is_openai and self._launched_go_key != key:
+            config_changed = True
         if config_changed:
             _merge_provider_config(resolved_model, resolved_url)
             self._restart()
         self.ensure_ready()
 
-        auth_resp = httpx.put(
-            f"{self.base_url}/auth/anthropic",
-            auth=self._auth(),
-            json={"type": "api", "key": key},
-            timeout=10,
-            trust_env=False,
-        )
-        auth_resp.raise_for_status()
+        if resolved_is_openai:
+            # openai-compatible：key 已通过 serve 启动环境注入，无需运行时 auth
+            pass
+        else:
+            auth_resp = httpx.put(
+                f"{self.base_url}/auth/anthropic",
+                auth=self._auth(),
+                json={"type": "api", "key": key},
+                timeout=10,
+                trust_env=False,
+            )
+            auth_resp.raise_for_status()
         return {"ok": True, "model": resolved_model, "baseUrlConfigured": bool(resolved_url), "username": self.username}
 
     # ---------- 生成会话 ----------
@@ -364,7 +512,9 @@ class AgentManager:
         list_outputs 校验产物路径（只认该用户 hex 目录内）。
         """
         self.ensure_ready()
-        hexid = hex_id or secrets.token_hex(8)
+        # hex 目录名用"前 8 位时间戳 + 后 8 位随机"，保证 list_outputs 的 hex 倒序 = 新生成优先
+        # （与前端 generateHexId 一致；纯随机 hex 无时序，排序会乱）
+        hexid = hex_id or (f"{int(time.time() * 1000):08x}" + secrets.token_hex(4))
         user_out_dir = AGENT_OUTPUT_DIR / self.username
         user_out_dir.mkdir(parents=True, exist_ok=True)
         iso_dir = user_out_dir / hexid
@@ -398,6 +548,25 @@ class AgentManager:
             "username": self.username,
             "output_dir": f"frontend/src/agent-output/{self.username}/{hexid}",
         }
+
+    def send_message(self, session_id: str, text: str) -> dict:
+        """向已有会话追加一条用户消息（追问轮次复用同一会话）。
+
+        教研提需的 brainstorm 追问：每轮 = 一次 prompt_async（问一个问题等老师回答），
+        SSE 事件流（/api/agent/events）保持同一连接跨轮透传，不重建会话。
+        """
+        self.ensure_ready()
+        body = {"parts": [{"type": "text", "text": text}]}
+        resp = httpx.post(
+            f"{self.base_url}/session/{session_id}/prompt_async",
+            auth=self._auth(),
+            json=body,
+            timeout=15,
+            trust_env=False,
+        )
+        resp.raise_for_status()
+        _log_run(self.username, session_id, f"追加消息: {str(text)[:120]!r}")
+        return {"ok": True, "session_id": session_id}
 
     # ---------- 事件转发 ----------
 
@@ -500,6 +669,66 @@ class AgentManager:
 
         files.sort(key=sort_key)
         return {"dir": str(AGENT_OUTPUT_DIR), "username": self.username, "files": files}
+
+    # ---------- 运行记录（历史话题，Cherry Studio 的 topic 概念） ----------
+
+    def _runs_index_path(self) -> Path:
+        return AGENT_RUN_LOG_DIR / self.username / "runs.json"
+
+    def _load_runs(self) -> list[dict]:
+        path = self._runs_index_path()
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return data
+        except (OSError, ValueError):
+            pass
+        return []
+
+    def _save_runs(self, runs: list[dict]) -> None:
+        path = self._runs_index_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(runs, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def record_run(self, hex_id: str, mode: str, title: str, status: str) -> dict:
+        """按 hex 目录 upsert 一条运行记录（mode/title/status 由前端在完成时上报）。"""
+        runs = self._load_runs()
+        now = int(time.time() * 1000)
+        existing = next((r for r in runs if r.get("hex_id") == hex_id), None)
+        if existing:
+            existing.update({"mode": mode, "title": title, "status": status})
+            if not existing.get("created_at"):
+                existing["created_at"] = now
+        else:
+            runs.append({"hex_id": hex_id, "mode": mode, "title": title, "status": status, "created_at": now})
+        self._save_runs(runs)
+        return {"ok": True, "hex_id": hex_id}
+
+    def list_runs(self) -> dict:
+        """列出该用户的历史话题：索引按 created_at 倒序，合并每个 hex 目录下的产物文件。"""
+        runs = self._load_runs()
+        outputs = self.list_outputs().get("files", [])
+        # hex 目录名（第 3 段）→ 该目录下的产物
+        files_by_dir: dict[str, list[str]] = {}
+        for f in outputs:
+            parts = f.split("/")
+            if len(parts) >= 3:
+                files_by_dir.setdefault(parts[-2], []).append(f)
+        result = []
+        for r in runs:
+            hex_id = r.get("hex_id", "")
+            result.append(
+                {
+                    "hex_id": hex_id,
+                    "mode": r.get("mode", "elicit"),
+                    "title": r.get("title", "未命名课时"),
+                    "status": r.get("status", "done"),
+                    "created_at": r.get("created_at", 0),
+                    "files": sorted(files_by_dir.get(hex_id, [])),
+                }
+            )
+        result.sort(key=lambda r: r["created_at"], reverse=True)
+        return {"runs": result}
 
     def _fix_isolated_imports(self) -> None:
         """修正该用户隔离子目录产物的相对导入路径。
@@ -633,11 +862,20 @@ class UserAgentRegistry:
     def start_generation(self, username: str, prompt: str, directory: str | None = None, hex_id: str | None = None) -> dict:
         return self.get(username).start_generation(prompt, directory, hex_id)
 
+    def send_message(self, username: str, session_id: str, text: str) -> dict:
+        return self.get(username).send_message(session_id, text)
+
     def events_stream(self, username: str):
         return self.get(username).events_stream()
 
     def list_outputs(self, username: str) -> dict:
         return self.get(username).list_outputs()
+
+    def record_run(self, username: str, hex_id: str, mode: str, title: str, status: str) -> dict:
+        return self.get(username).record_run(hex_id, mode, title, status)
+
+    def list_runs(self, username: str) -> dict:
+        return self.get(username).list_runs()
 
     def list_run_logs(self, username: str, session_id: str | None = None, limit: int = 20) -> dict:
         return self.get(username).list_run_logs(session_id=session_id, limit=limit)

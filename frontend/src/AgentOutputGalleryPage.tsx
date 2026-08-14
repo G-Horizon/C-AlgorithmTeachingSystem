@@ -5,7 +5,10 @@ import SpecRenderer from "./SpecRenderer";
 import { validateSpec, type ValidationIssue } from "./specValidation";
 import type { InteractionSpec } from "./interactionSpec";
 
-/** 动态加载 agent-output/ 下所有产物 spec 模块（含 <hex>/ 子目录）。 */
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+
+/** 动态加载 agent-output/ 下产物 spec 模块（含 <hex>/ 子目录）。glob 是构建/首载时的快照，
+ *  运行时新生成的产物不在里面，故产物列表以实时后端列表为主、glob 兜底。 */
 const AGENT_OUTPUT_MODULES = import.meta.glob("./agent-output/**/*.ts");
 
 /** 从文件路径推断展示名（去掉 insertion-sort- 前缀和 hex 目录，还原为中文可读名）。 */
@@ -41,37 +44,63 @@ class SpecPreviewBoundary extends Component<{ children: ReactNode }, { error: st
 }
 
 export default function AgentOutputGalleryPage() {
-  // 隔离产物（agent-output/<user>/<hex>/ 或 agent-output/<hex>/）优先显示，其次平铺；
-  // hex 目录名倒序（新生成的靠前）
-  const files = useMemo(
-    () =>
-      Object.keys(AGENT_OUTPUT_MODULES)
-        .map((key) => key.replace(/^\.\/agent-output\//, ""))
-        .sort((a, b) => {
-          const aIso = isIsolated(a);
-          const bIso = isIsolated(b);
-          if (aIso && !bIso) return -1;
-          if (!aIso && bIso) return 1;
-          if (aIso && bIso) {
-            // 同 hex 内按文件名；不同 hex 按目录名倒序（新的优先）
-            const aDir = a.split("/").slice(-2)[0];
-            const bDir = b.split("/").slice(-2)[0];
-            const aFile = a.split("/").pop() ?? "";
-            const bFile = b.split("/").pop() ?? "";
-            if (aDir !== bDir) return bDir.localeCompare(aDir);
-            return aFile.localeCompare(bFile);
-          }
-          return a.localeCompare(b);
-        }),
+  // glob 快照：只含构建/首载时已存在的产物
+  const globFiles = useMemo(
+    () => Object.keys(AGENT_OUTPUT_MODULES).map((key) => key.replace(/^\.\/agent-output\//, "")),
     [],
   );
+  // 后端实时产物列表（含本次运行刚写入的文件）；拿不到时回退 glob 快照
+  const [liveFiles, setLiveFiles] = useState<string[] | null>(null);
+  const [liveReady, setLiveReady] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API_BASE_URL}/api/agent/outputs`)
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then((data) => {
+        if (!cancelled) setLiveFiles(Array.isArray(data?.files) ? data.files : null);
+      })
+      .catch(() => {
+        if (!cancelled) setLiveFiles(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLiveReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 展示列表 = 实时列表 ∪ glob 快照（并集：新产物能被看到，历史产物不消失），按 hex 目录倒序
+  const files = useMemo(() => {
+    const seen = new Set<string>();
+    const merged: string[] = [];
+    for (const file of [...(liveFiles ?? []), ...globFiles]) {
+      if (!seen.has(file)) {
+        seen.add(file);
+        merged.push(file);
+      }
+    }
+    return merged.sort((a, b) => {
+      const aIso = isIsolated(a);
+      const bIso = isIsolated(b);
+      if (aIso && !bIso) return -1;
+      if (!aIso && bIso) return 1;
+      if (aIso && bIso) {
+        // 同 hex 内按文件名；不同 hex 按目录名倒序（时间戳前缀的 hex，新的优先）
+        const aDir = a.split("/").slice(-2)[0];
+        const bDir = b.split("/").slice(-2)[0];
+        const aFile = a.split("/").pop() ?? "";
+        const bFile = b.split("/").pop() ?? "";
+        if (aDir !== bDir) return bDir.localeCompare(aDir);
+        return aFile.localeCompare(bFile);
+      }
+      return a.localeCompare(b);
+    });
+  }, [liveFiles, globFiles]);
   // 支持 ?file=xxx 直接定位到指定产物（生成完成后点击进入，直接看到交互）
   const [searchParams] = useSearchParams();
   const urlFile = searchParams.get("file");
-  const [selected, setSelected] = useState<string>(() => {
-    if (urlFile && files.includes(urlFile)) return urlFile;
-    return files[0] ?? "";
-  });
+  const [selected, setSelected] = useState<string>(urlFile ?? "");
   const [state, setState] = useState<{ spec?: InteractionSpec; issues: ValidationIssue[]; loading: boolean; error?: string }>({
     issues: [],
     loading: false,
@@ -81,8 +110,14 @@ export default function AgentOutputGalleryPage() {
     setSelected(file);
     setState({ issues: [], loading: true, error: undefined });
     try {
+      let mod: Record<string, unknown>;
       const loader = AGENT_OUTPUT_MODULES[`./agent-output/${file}`];
-      const mod = (await loader()) as Record<string, unknown>;
+      if (loader) {
+        mod = (await loader()) as Record<string, unknown>;
+      } else {
+        // 运行时新产物不在 glob 快照里：dev 下按模块 URL 动态加载
+        mod = (await import(/* @vite-ignore */ `./agent-output/${file}`)) as Record<string, unknown>;
+      }
       const create = findCreateSpec(mod);
       if (!create) {
         setState({ issues: [], loading: false, error: "该产物没有导出 create*Spec 函数。" });
@@ -96,12 +131,13 @@ export default function AgentOutputGalleryPage() {
     }
   };
 
-  // 挂载或 URL 的 ?file 变化时，自动加载交互（不经过"选择列表"空占位）
+  // 等实时列表就绪（能确认 ?file 所指的本次运行产物）后再加载交互，避免落到旧快照的 files[0]
   useEffect(() => {
+    if (!liveReady) return;
     const target = urlFile && files.includes(urlFile) ? urlFile : (files[0] ?? "");
     if (target) void loadSpec(target);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlFile, files.join(",")]);
+  }, [urlFile, liveReady, files.join(",")]);
 
   const errorCount = state.issues.filter((i) => i.severity === "error").length;
 

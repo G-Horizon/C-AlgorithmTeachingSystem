@@ -99,6 +99,21 @@ class AgentSessionRequest(BaseModel):
     status_counts: list[StatusCount] = Field(default_factory=list)
 
 
+class AgentMessageRequest(BaseModel):
+    """向已有会话追加一条用户消息（教研提需 brainstorm 追问的后续轮）。"""
+
+    text: str = Field(..., min_length=1, max_length=20000)
+
+
+class RunRecordRequest(BaseModel):
+    """一次生成运行（历史话题）的记录上报：按 hex_id upsert。"""
+
+    hex_id: str = Field(..., min_length=8, max_length=64)
+    mode: str = Field(..., pattern="^(elicit|solve)$")
+    title: str = Field(..., min_length=1, max_length=60)
+    status: str = Field(..., pattern="^(generating|done|error)$")
+
+
 class SubmissionStatsSummary(BaseModel):
     total_submissions: int
     accepted_submissions: int

@@ -44,14 +44,14 @@ const MODE_STEP_HINTS: Record<AgentMode, readonly string[]> = {
     "design-doc：整理交互设计文档要点（步骤引擎、操作与反馈、儿童友好核对）。",
     "spec-match：按 references/renderer-selection.md 选 1 个渲染器，定合法 kind 与状态形状。",
     "produce：产出 frontend/src/agent-output/<新文件名>.ts（纯函数 createXxxSpec），并把文件内容原样打印在消息里。",
-    "verify：跑 npx tsx scripts/check_specs.ts 自证 error 清零；不过则回 produce 修复。",
+    "verify：跑 npx tsx scripts/check_specs.ts 自证 error 清零（该脚本已覆盖 agent-output/ 下全部产物，含本次新文件）；再跑 python scripts/verify_spec_interactive.py <产物路径> 自证浏览器能交互到 complete（进入后第一步就能操作，不能有\"柱体能看不能动\"的死步骤）；两道都过才算完成，不过则回 produce 修复。",
   ],
   solve: [
     "analyze：分析题目——要什么、整体思路（2~5 句孩子能听懂的话）、关键状态。",
     "solve：写 C++ 标准解（可写到临时文件自检，但**不要提交到判题后端、不要跑任何命令行判题**——本地 bash 提交命令会挂起，卡住整个生成）。",
     "design：把思路映射为交互设计，按 references/renderer-selection.md 选渲染器、定 kind。",
     "produce：产出 frontend/src/agent-output/<新文件名>.ts（纯函数 createXxxSpec），并把文件内容原样打印在消息里。",
-    "verify：跑 npx tsx scripts/check_specs.ts 自证 error 清零；不过则回 produce 修复。",
+    "verify：跑 npx tsx scripts/check_specs.ts 自证 error 清零（该脚本已覆盖 agent-output/ 下全部产物，含本次新文件）；再跑 python scripts/verify_spec_interactive.py <产物路径> 自证浏览器能交互到 complete（进入后第一步就能操作，不能有\"柱体能看不能动\"的死步骤）；两道都过才算完成，不过则回 produce 修复。",
   ],
 };
 
@@ -114,8 +114,158 @@ export function buildAgentPrompt(target: GenerateTarget): string {
     `3. 产物文件的 import 路径按实际位置写：interactionSpec.ts 在 frontend/src/ 下，从产物所在目录向上走到 frontend/src/ 的层数决定 ../ 数量（如 agent-output/<用户>/<hex>/ 下需 ../../../）；不要照抄平铺目录里的 ../interactionSpec。`,
     `3. spec 的每步 state 必须是不可变快照；message 中文、动作化、≤20 字；codeLine 指向你打印的代码行。`,
     `4. 必须至少一步含 expectedAction（可交互），首步 kind=ready、末步 kind=complete。`,
-    `5. verify 后用一个自然段总结：产出了哪个文件、选了哪个渲染器、用了哪些 kind、校验 error 数。`,
+    `5. **expectedAction.type 必须对照 references/renderer-selection.md 的"用户动作契约"表**：sequence 只能用 swap/keep/select（**没有 drag**，拖拽统一用 swap 且 target=要拖的那张卡，且只能放在 kind="compare" 的步骤上）；graph/table/recursion/grid/numberArray/interval 只能用 select（interval 只能放在 kind="decide" 上，跳过用 target="skip-<id>"）。措辞与动作一致：select 说"点/选/访问"，swap 说"拖"，keep 说"停/不动"。用错动作类型或放错 kind 会让学生无论怎么操作都判定失败，交互卡死。`,
+    `6. **createXxxSpec 的参数必须带默认值**（如 values: readonly number[] = [...]），预览页用无参 create() 调用。`,
+    `7. verify 后用一个自然段总结：产出了哪个文件、选了哪个渲染器、用了哪些 kind、校验 error 数。`,
+    `8. **CODE 常量保持精简**：参考 bubbleSortSpec.ts 的短代码风格，只保留讲算法必需的核心片段，去掉不影响理解的样板（可省 #include/using/main 包壳），每行尽量 ≤34 字符，避免代码面板 340px 宽度下折行导致高亮行错位。`,
+    `9. **codeLine 必须与实际行号一致**：所有行号按 1 起算；最终确定 CODE 后，逐行重数一遍每个 codeLine 常量指向的确实是打印代码里对应语义的行（如"判断"步指向 if 条件行、"选中"步指向执行行），改过一行代码就重新核对，防止整体偏一行。`,
+    `10. **最后输出话题标题**：verify 完成后，单独输出一行 〔title〕...〔/title〕，用 ≤10 字中文短名概括这个互动实验（如"冒泡排序的交换次数"）。只输出标题本身，不要标点、不要"标题："前缀、不要解释。前端会把它作为历史话题名。`,
     ``,
     `现在开始，按阶段标记契约输出。`,
+  ].join("\n");
+}
+
+/** 一次追问轮次（问题 + 老师回答 + 理解复述），供"开始生成"轮整合。 */
+export type BrainstormQa = {
+  question: string;
+  answer: string;
+  /** 该轮 Agent 给出的可点击选项（〔option〕…〔/option〕 提取），老师可点按钮代替打字。 */
+  options?: string[];
+};
+
+/**
+ * 追问选项协议（前端按钮化）：
+ * Agent 想让老师做选择时，用 〔option〕… 包裹每个具体选项，放在问题末尾
+ * （可嵌在 〔question〕…〔/question〕 内）。例：
+ *   〔question〕想让孩子怎么操作交换？〔option〕点选两数后自动交换〔option〕拖拽两数交换〔/question〕
+ * 选项段没有强制收尾标记：一个选项的文本持续到 〔/option〕、〔/question〕、下一个 〔option〕 或文末为止，
+ * 因此完全配对写 〔option〕…〔/option〕 或省略收尾标记都成立。前端把每个选项渲染成可点击按钮，
+ * 老师点一下即发送该文本；也可无视按钮手动输入。
+ */
+
+/** 提取文本里所有 〔option〕… 选项（去除空白、跳过空项）。 */
+export function extractBrainstormOptions(text: string): string[] {
+  const options: string[] = [];
+  // 剥掉配对收尾标记，统一成"〔option〕文本 直到 question 结束/下一个 option/文末"
+  const normalized = text.replace(/〔\/option〕/g, "");
+  const re = /〔option〕([\s\S]*?)(?=〔\/question〕|〔option〕|$)/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(normalized)) !== null) {
+    const option = match[1].trim();
+    if (option) options.push(option);
+  }
+  return options;
+}
+
+/** 剥掉 question/option 标记（含整个 option 段），留下可展示的问题文本。 */
+export function stripBrainstormMarkers(text: string): string {
+  return text
+    .replace(/〔option〕[\s\S]*?(?=〔\/option〕|〔\/question〕|〔option〕|$)/g, "")
+    .replace(/〔\/?question〕/g, "")
+    .replace(/〔option〕|〔\/option〕/g, "")
+    .trim();
+}
+
+/**
+ * 追问初始轮 prompt：让 Agent 面向教研老师逐轮追问教学需求。
+ *
+ * 关键协议：**一次只问一个问题**，用 〔question〕…〔/question〕 包裹；问完就停，
+ * 等老师回答（每轮由 /generate 面板发送，复用同一 opencode session）。老师回复
+ * 「开始生成」后结束追问，进入五步生成。参考 refs/追问问题集.md 的分层盘问。
+ */
+export function buildBrainstormInitPrompt(requirement: string, outputDir: string): string {
+  return [
+    `你是"算法互动实验"的**教研追问 Agent**：面向 4-6 年级学生的算法课，老师给出一个可能很模糊的需求，需要你把做互动实验必需的细节逐项问清楚。`,
+    ``,
+    `老师的需求（Markdown，可能模糊、可能缺很多信息）：`,
+    `---需求开始---`,
+    requirement || "（老师还没写内容，你可以先请老师描述想做什么）",
+    `---需求结束---`,
+    ``,
+    `## 追问规则（必须严格遵守）`,
+    `1. **一次只问一个问题**，不要一次问多个，不要自问自答，不要猜测答案替老师决定。`,
+    `2. 问题用 〔question〕...〔/question〕 包裹；前面可加 1~2 句背景说明（为什么要问这个、对互动有什么影响），但整个回答只问一个主题。`,
+    `3. 参考 .claude/skills/algorithm-interactive-builder/refs/追问问题集.md 的分层顺序：教学目标 → 受众 → 知识点拆解 → 操作设计 → 反馈与儿童友好 → 边界与验收，一层问完再进下一层。`,
+    `4. 想让老师做选择时，把每个具体选项用 〔option〕...〔/option〕 包裹，放在问题末尾（可嵌在 〔question〕...〔/question〕 内）。例如：〔question〕想让孩子怎么操作交换？〔option〕点选两数后自动交换〔option〕拖拽两数交换〔/question〕。前端会把每个选项渲染成可点击的按钮，老师点一下即发送该文本，不用复制粘贴；老师也可以无视按钮，在输入框手动输入。`,
+    `5. 选项文本 ≤20 字、具体、可独立作答（不要带编号或"选项 A"字样）；一次最多 4 个；没有真正的选择时就**不要**输出任何 〔option〕 标记。`,
+    `6. 问完就停，不要继续输出、不要进入生成。老师会逐轮回答，之后你会收到"老师的回答：…"。`,
+    `7. 当老师说"开始生成/够了/就这样"之类的信号时，回答一句确认（如"信息已够，可以开始生成"）并停，后续由面板发起正式生成。`,
+    ``,
+    `最终产物将写入 ${outputDir}（本次请求专属目录），生成阶段会按五步流程（design-doc → spec-match → produce → verify）执行。现在，先输出第一条追问。`,
+  ].join("\n");
+}
+
+/**
+ * 追问后续轮 prompt：回显老师回答，让 Agent 继续问下一题，或识别"开始生成"信号。
+ */
+export function buildBrainstormAnswerPrompt(answer: string): string {
+  return [
+    `老师的回答：`,
+    answer.trim() || "（老师没有输入内容）",
+    ``,
+    `请根据这个回答继续追问：`,
+    `- 若信息还不完整：按追问规则继续**只问一个**问题（〔question〕...〔/question〕 包裹），问完就停。`,
+    `- 需要老师做选择时，把每个选项用 〔option〕...〔/option〕 包裹（放在问题末尾，一个选项一个标记），前端会渲染成可点击按钮，老师点一下即发送；没有真正的选择就不要输出 〔option〕 标记。`,
+    `- 若老师明确说"开始生成/够了/就这样"：用一句确认收尾（"信息已够，可以开始生成"）并停，不要展开生成。`,
+  ].join("\n");
+}
+
+/**
+ * "开始生成"轮 prompt：老师确认信息足够。把需求 + 全部追问记录整合给 Agent，
+ * 先输出 〔elicit✓〕 总结追问结果，再按现有五步流程完成互动 spec 生成。
+ */
+export function buildBrainstormGeneratePrompt(args: {
+  requirement: string;
+  qa: BrainstormQa[];
+  lessonTitle: string;
+  outputDir: string;
+}): string {
+  const { requirement, qa, lessonTitle, outputDir } = args;
+  const qaRecord = qa
+    .map((item, index) => {
+      const layer = index + 1;
+      return [
+        `**Q（第 ${layer} 轮）：** ${item.question}`,
+        `**A（老师）：** ${item.answer}`,
+        ``,
+      ].join("\n");
+    })
+    .join("\n");
+  return [
+    `老师确认信息已足够。请把下面的追问记录整合成最终教学需求，然后开始正式生成。`,
+    ``,
+    `## 老师初始需求`,
+    requirement || "（无）",
+    ``,
+    `## 追问记录（问题 + 回答）`,
+    qaRecord || "（无追问记录，按初始需求直接生成）",
+    ``,
+    `## 目标`,
+    `课时/题目：${lessonTitle}`,
+    ``,
+    `## 方法`,
+    `严格按项目 Skill 流程执行：参考 .claude/skills/algorithm-interactive-builder/SKILL.md 与`,
+    `references/renderer-selection.md（7 渲染器决策表）；用 glob/grep 快速定位关键信息；`,
+    `参照 frontend/src/*Spec.ts 的既有写法（CODE 常量 + 状态克隆 helper + createXxxSpec）。`,
+    ``,
+    `## 阶段标记契约（必须遵守）`,
+    `前端按阶段标记实时显示进度，必须严格按顺序输出：`,
+    `1. 先输出 〔elicit〕 + 一句追问总结（问了几轮、确认了什么教学目标/操作方式），随后输出 〔elicit✓〕 标记本轮完成。`,
+    `2. 然后依次进入 〔design-doc〕 → 〔spec-match〕 → 〔produce〕 → 〔verify〕，每步开始输出 〔stepkey〕、结束输出 〔stepkey✓〕，一次只出现一个阶段的标记。`,
+    ``,
+    `## 硬约束`,
+    `1. 产物**只写**到 ${outputDir}（相对项目根），文件名如 insertion-sort.ts。`,
+    `2. **严禁**修改项目内任何其他文件（现有 spec、模板、课时页、agent-output/ 下其他目录）。`,
+    `3. 产物的 import 路径按实际位置写：interactionSpec.ts 在 frontend/src/ 下，从产物所在目录向上走到 frontend/src/ 的层数决定 ../ 数量。`,
+    `4. spec 的每步 state 必须是不可变快照；message 中文、动作化、≤20 字；codeLine 指向你打印的代码行。`,
+    `5. 必须至少一步含 expectedAction（可交互），首步 kind=ready、末步 kind=complete。`,
+    `6. **expectedAction.type 必须对照 references/renderer-selection.md 的"用户动作契约"表**：sequence 只能用 swap/keep/select（没有 drag，拖拽统一用 swap 且 target=要拖的那张卡，且只能放在 kind="compare" 的步骤上）；graph/table/recursion/grid/numberArray/interval 只能用 select（interval 只能放在 kind="decide" 上，跳过用 target="skip-<id>"）。措辞与动作一致。`,
+    `7. **createXxxSpec 的参数必须带默认值**（预览页用无参 create() 调用）。`,
+    `8. **CODE 常量保持精简**：参考 bubbleSortSpec.ts 的短代码风格，只保留讲算法必需的核心片段（可省 #include/using/main 包壳），每行尽量 ≤34 字符，避免代码面板折行导致高亮行错位。`,
+    `9. **codeLine 必须与实际行号一致**：所有行号按 1 起算；最终确定 CODE 后逐行重数一遍每个 codeLine 常量。`,
+    `10. verify 阶段跑 npx tsx scripts/check_specs.ts 自证 error 清零，再跑 python scripts/verify_spec_interactive.py <产物路径> 自证浏览器能交互到 complete；两道都过才算完成。`,
+    `11. **最后输出话题标题**：verify 完成后，单独输出一行 〔title〕...〔/title〕，用 ≤10 字中文短名概括这个互动实验（如"冒泡排序的交换次数"）。只输出标题本身，不要标点、不要"标题："前缀、不要解释。前端会把它作为历史话题名。`,
+    ``,
+    `现在开始：先输出 〔elicit〕 + 追问总结，再输出 〔elicit✓〕，随后进入 design-doc。`,
   ].join("\n");
 }

@@ -3,17 +3,20 @@ import os
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from starlette.middleware.gzip import GZipMiddleware
 
 from app.agent import manager as agent_manager
 from app.content.problems import Problem, get_problem, list_problems
 from app.judge.service import create_judge_service
 from app.schemas import (
+    AgentMessageRequest,
     AgentProviderRequest,
     AgentSessionRequest,
     JudgeInfo,
     ProblemDetail,
     ProblemSubmissionStats,
     ProblemSummary,
+    RunRecordRequest,
     SampleCase,
     SubmissionRecord,
     SubmissionRequest,
@@ -27,6 +30,21 @@ from app.storage import SubmissionStore
 app = FastAPI(title="算法可视化教学系统临时 OJ", version="0.1.0")
 judge = create_judge_service()
 submission_store = SubmissionStore()
+
+
+class GZipExceptSSE(GZipMiddleware):
+    """GZip 压缩除 SSE 事件流外的响应。
+
+    主 chunk 5.2MB、Monaco worker 6.8MB，未压缩传输极慢；gzip 后可降到 ~1.4MB。
+    /api/agent/events 是 SSE 长连接流式响应：压缩会缓冲 gzip 块、破坏事件边界，
+    导致前端 EventSource 收不到实时事件，必须放行。
+    """
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("path", "").startswith("/api/agent/events"):
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
 
 
 DEFAULT_CORS_ORIGINS = (
@@ -53,6 +71,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# 后 add 的中间件在外层：GZip 放最后 → 最外层，先于 CORS/路由压缩响应。
+# minimum_size=1024：小于 1KB 的小响应（登录/判题 JSON）不压缩，只压大 JS/CSS。
+app.add_middleware(GZipExceptSSE, minimum_size=1024)
 
 
 @app.get("/api/health")
@@ -212,6 +233,12 @@ def agent_session(request: Request, payload: AgentSessionRequest) -> dict:
     )
 
 
+@app.post("/api/agent/session/{session_id}/message")
+def agent_message(request: Request, session_id: str, payload: AgentMessageRequest) -> dict:
+    """向已有会话追加一条消息（教研提需 brainstorm 追问：每轮一个问题，等老师回答）。"""
+    return agent_manager.send_message(get_current_username(request), session_id, payload.text)
+
+
 @app.get("/api/agent/events")
 def agent_events(request: Request) -> StreamingResponse:
     return StreamingResponse(
@@ -235,6 +262,24 @@ def agent_logs(
     """读取当前用户的运行日志列表（按时间倒序），或指定 session 的日志内容。"""
     return agent_manager.list_run_logs(
         get_current_username(request), session_id=session_id, limit=limit
+    )
+
+
+@app.get("/api/agent/runs")
+def agent_runs(request: Request) -> dict:
+    """列出当前用户的历史话题（每次生成的记录，按时间倒序，合并产物文件）。"""
+    return agent_manager.list_runs(get_current_username(request))
+
+
+@app.post("/api/agent/runs")
+def agent_run_record(request: Request, payload: RunRecordRequest) -> dict:
+    """上报一次生成运行（历史话题）记录，按 hex_id upsert。"""
+    return agent_manager.record_run(
+        get_current_username(request),
+        hex_id=payload.hex_id,
+        mode=payload.mode,
+        title=payload.title,
+        status=payload.status,
     )
 
 

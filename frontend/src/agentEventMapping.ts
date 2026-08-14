@@ -63,6 +63,16 @@ export type AgentRunState = {
   producedFiles: string[];
   /** Agent 完整原文（assistant 可见文本拼接，供"原文输出"面板查看运行细节）。 */
   fullText: string;
+  /** 教研提需 brainstorm 追问阶段：是否进行中（进行中时 session.idle = 本轮结束，不是生成完成）。 */
+  brainstormActive: boolean;
+  /** 追问阶段当前轮的 assistant 文本累积（实时打字稿，供 chat 气泡显示）。 */
+  brainstormPendingText: string;
+  /** 追问阶段当前轮是否已结束（收到 session.idle 且 brainstormActive）。 */
+  brainstormTurnEnded: boolean;
+  /** Agent 在 verify 后输出的话题短名（〔title〕…〔/title〕 提取，作为历史话题名）。 */
+  generatedTitle: string;
+  /** 内部：追问阶段当前轮已收到的 text part ID（用于拼接本轮文本，跨轮清零）。 */
+  _brainstormPartIds: string[];
   /** 内部：跨分片文本缓冲（按 partID 聚合后的拼接串）。 */
   _textBuffer: string;
   /** 内部：当前 running 步。 */
@@ -101,6 +111,11 @@ export function createInitialState(mode: AgentMode): AgentRunState {
     done: false,
     producedFiles: [],
     fullText: "",
+    brainstormActive: false,
+    brainstormPendingText: "",
+    brainstormTurnEnded: false,
+    generatedTitle: "",
+    _brainstormPartIds: [],
     _textBuffer: "",
     _availableSteps: available as AgentStepKey[],
     _messageRoles: {},
@@ -109,6 +124,47 @@ export function createInitialState(mode: AgentMode): AgentRunState {
     _partType: {},
     _reasoningText: {},
     _reasoningOrder: [],
+  };
+}
+
+/** 追问控制：进入 brainstorm 阶段（session.idle 语义切为"本轮结束"）。 */
+export function activateBrainstorm(state: AgentRunState): AgentRunState {
+  return {
+    ...state,
+    brainstormActive: true,
+    brainstormPendingText: "",
+    brainstormTurnEnded: false,
+    _brainstormPartIds: [],
+  };
+}
+
+/** 追问控制：老师发送答案/开始生成前调用，清空本轮 pending 与结束标志（保持 active）。 */
+export function resetBrainstormTurn(state: AgentRunState): AgentRunState {
+  return {
+    ...state,
+    brainstormPendingText: "",
+    brainstormTurnEnded: false,
+    _brainstormPartIds: [],
+  };
+}
+
+/** 追问控制：本轮 agent 问题已提交为气泡后调用，清 pending 但保留 turnEnded（composer 保持可用）。 */
+export function commitBrainstormTurn(state: AgentRunState): AgentRunState {
+  return {
+    ...state,
+    brainstormPendingText: "",
+    _brainstormPartIds: [],
+  };
+}
+
+/** 追问控制：结束 brainstorm，进入正式生成（session.idle 恢复为"生成完成"）。 */
+export function endBrainstorm(state: AgentRunState): AgentRunState {
+  return {
+    ...state,
+    brainstormActive: false,
+    brainstormPendingText: "",
+    brainstormTurnEnded: false,
+    _brainstormPartIds: [],
   };
 }
 
@@ -160,6 +216,11 @@ export function reduceAgentEvent(prev: AgentRunState, event: OpenCodeSseEvent, s
     summaries: { ...prev.summaries },
     runningSummary: prev.runningSummary,
     fullText: prev.fullText,
+    brainstormActive: prev.brainstormActive,
+    brainstormPendingText: prev.brainstormPendingText,
+    brainstormTurnEnded: prev.brainstormTurnEnded,
+    generatedTitle: prev.generatedTitle,
+    _brainstormPartIds: [...prev._brainstormPartIds],
     _textBuffer: prev._textBuffer,
     _runningStep: prev._runningStep,
     _messageRoles: { ...prev._messageRoles },
@@ -229,6 +290,8 @@ export function reduceAgentEvent(prev: AgentRunState, event: OpenCodeSseEvent, s
           next.fullText = joinFullText(next);
           rebuildTextBuffer(next);
           applyMarksFromBuffer(next);
+          // 追问阶段：累积本轮 agent 文本（实时打字稿）
+          if (next.brainstormActive) accumulateBrainstormText(next);
         }
       } else if (partType === "tool") {
         handleToolPart(next, part, ts);
@@ -266,6 +329,8 @@ export function reduceAgentEvent(prev: AgentRunState, event: OpenCodeSseEvent, s
         next.fullText = joinFullText(next);
         rebuildTextBuffer(next);
         applyMarksFromBuffer(next);
+        // 追问阶段：累积本轮 agent 文本（实时打字稿）
+        if (next.brainstormActive) accumulateBrainstormText(next);
       } else if (partType === "reasoning") {
         // 思考过程：流式增量拼进对应条目
         next._reasoningText[partId] = (next._reasoningText[partId] ?? "") + delta;
@@ -283,7 +348,12 @@ export function reduceAgentEvent(prev: AgentRunState, event: OpenCodeSseEvent, s
 
     // ---- 完成 / 失败 ----
     case "session.idle": {
-      next.done = true;
+      if (next.brainstormActive) {
+        // 追问阶段：session.idle = 本轮结束（agent 问完一个问题在等回答），不是生成完成
+        next.brainstormTurnEnded = true;
+      } else {
+        next.done = true;
+      }
       break;
     }
     case "session.error": {
@@ -313,6 +383,18 @@ export function reduceAgentEvent(prev: AgentRunState, event: OpenCodeSseEvent, s
   }
 
   return next;
+}
+
+/** 追问阶段：把当前轮已收到的 assistant text part 拼接为实时打字稿。 */
+function accumulateBrainstormText(state: AgentRunState): void {
+  const partId = state._partOrder[state._partOrder.length - 1];
+  if (partId && !state._brainstormPartIds.includes(partId)) {
+    state._brainstormPartIds = [...state._brainstormPartIds, partId];
+  }
+  state.brainstormPendingText = state._brainstormPartIds
+    .map((id) => state._partText[id] ?? "")
+    .join("\n")
+    .slice(-4000);
 }
 
 /** bash/skill 等工具 part -> 时间线条目，并驱动五步卡的动态反馈。 */
@@ -481,11 +563,32 @@ function extractSummary(buffer: string, start: number | undefined, end: number):
     .slice(0, 200);
 }
 
+/** 话题短名标记：〔title〕…〔/title〕，verify 后由 Agent 输出，作为历史话题名。 */
+const TITLE_MARK_RE = /〔title〕([\s\S]*?)〔\/title〕/;
+
+/** 标题清洗：去首尾空白 + 常见标点（含全角），截断 ≤30 字。 */
+function sanitizeTitle(raw: string): string {
+  return raw
+    .replace(/[　\s、。，；：“”‘’（）【】《》！？!.,;:!?()\[\]{}#*\-_]/g, "")
+    .trim()
+    .slice(0, 30);
+}
+
 /** 从文本缓冲里提取所有阶段标记并推进步骤卡状态与摘要。
  *  步骤是动态的：出现哪个标记，就把哪一步（含跳过的前序步）加入显示列表。 */
 function applyMarksFromBuffer(state: AgentRunState): void {
   const buffer = state._textBuffer;
   const marks = detectStageMarks(buffer);
+
+  // 话题短名：首次出现非空标题时写入（与阶段标记无关，放早返回之前）
+  if (!state.generatedTitle) {
+    const m = TITLE_MARK_RE.exec(buffer);
+    if (m) {
+      const t = sanitizeTitle(m[1]);
+      if (t) state.generatedTitle = t;
+    }
+  }
+
   if (marks.length === 0) return;
 
   // 记录每个 key 最近一次"开始"标记的位置，用于提取该步摘要。

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Bot,
   Gauge,
   Moon,
   PanelLeftClose,
@@ -14,6 +15,12 @@ import {
 } from "lucide-react";
 import { useAppSettings, type AppTheme, type DemoSpeed } from "./ThemeContext";
 import { useAccountApi } from "./AccountContext";
+import {
+  clearSavedProviderStorage,
+  loadSavedProvider,
+  persistProviderSetting,
+  saveProviderToBackend,
+} from "./agentProvider";
 
 const themeOptions: Array<{ value: AppTheme; label: string; description: string }> = [
   { value: "light", label: "亮色主题", description: "适合白天阅读和课堂投屏。" },
@@ -151,6 +158,84 @@ function AccountSettingsCard() {
   );
 }
 
+function ModelSettingsCard() {
+  const [apiKey, setApiKey] = useState(() => loadSavedProvider().apiKey ?? "");
+  const [baseUrl, setBaseUrl] = useState(() => loadSavedProvider().baseUrl ?? "");
+  const [model, setModel] = useState(() => loadSavedProvider().model ?? "");
+  const [providerMsg, setProviderMsg] = useState<string | null>(null);
+
+  const save = async () => {
+    setProviderMsg(null);
+    const { ok, message } = await saveProviderToBackend({ apiKey, baseUrl, model });
+    setProviderMsg(message);
+  };
+
+  const clear = () => {
+    clearSavedProviderStorage();
+    setApiKey("");
+    setBaseUrl("");
+    setModel("");
+    setProviderMsg("已清除本机保存的模型设置。");
+  };
+
+  return (
+    <section className="settings-card" aria-labelledby="settings-model-title">
+      <div className="settings-card-title">
+        <Bot size={20} />
+        <div>
+          <h3 id="settings-model-title">模型设置（Agent 生成）</h3>
+          <p>动画生成控制台的模型配置，自动保存在本机，点「保存并应用」立即推送到后端生效。</p>
+        </div>
+      </div>
+      <label className="settings-field">
+        <span>Anthropic API Key</span>
+        <input
+          type="password"
+          value={apiKey}
+          onChange={(event) => {
+            setApiKey(event.target.value);
+            persistProviderSetting("apiKey", event.target.value);
+          }}
+          placeholder="留空则用 opencode go 默认 key"
+        />
+      </label>
+      <label className="settings-field">
+        <span>API Base URL（可选，代理/中转地址）</span>
+        <input
+          type="text"
+          value={baseUrl}
+          onChange={(event) => {
+            setBaseUrl(event.target.value);
+            persistProviderSetting("baseUrl", event.target.value);
+          }}
+          placeholder="https://opencode.ai/zen/go/v1（默认）"
+        />
+      </label>
+      <label className="settings-field">
+        <span>模型</span>
+        <input
+          type="text"
+          value={model}
+          onChange={(event) => {
+            setModel(event.target.value);
+            persistProviderSetting("model", event.target.value);
+          }}
+          placeholder="opencodego/deepseek-v4-flash"
+        />
+      </label>
+      <div className="settings-model-actions">
+        <button type="button" className="settings-model-save" onClick={save}>
+          保存并应用
+        </button>
+        <button type="button" className="settings-model-clear" onClick={clear}>
+          清除已保存
+        </button>
+      </div>
+      {providerMsg && <p className="settings-model-msg">{providerMsg}</p>}
+    </section>
+  );
+}
+
 export default function SettingsPage() {
   const { settings, updateSettings } = useAppSettings();
 
@@ -263,6 +348,8 @@ export default function SettingsPage() {
         </section>
 
         <AccountSettingsCard />
+
+        <ModelSettingsCard />
       </div>
     </section>
   );
