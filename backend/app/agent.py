@@ -646,22 +646,36 @@ class AgentManager:
     # ---------- 产物读取 ----------
 
     def list_outputs(self) -> dict:
-        """列出该用户的产物：agent-output/<username>/<hex>/*.ts，隔离目录产物排前面。"""
+        """列出该用户的产物：agent-output/<username>/<hex>/ 下的 .ts spec 与视频产物（.py/.md/.mp4/.png）。
+
+        隔离目录产物排前面；跳过 partial_movie_files 的渲染碎片与 __pycache__，
+        保留 480p15 成片 mp4（位于 <hex>/media/videos/<scene>/480p15/ 下）。
+        """
         user_dir = AGENT_OUTPUT_DIR / self.username
         user_dir.mkdir(parents=True, exist_ok=True)
-        self._fix_isolated_imports()
-        files = sorted(
-            p.relative_to(AGENT_OUTPUT_DIR).as_posix()
-            for p in user_dir.rglob("*.ts")
-            if p.is_file()
-        )
+        self._fix_isolated_imports()  # 只动 rglob("*.ts") 的相对导入，不碰 .py/.md
+        spec_suffix = ".ts"
+        video_suffixes = {".py", ".md", ".mp4", ".png"}
+        skip_parts = ("__pycache__", "partial_movie_files")
+        files: list[str] = []
+        for p in user_dir.rglob("*"):
+            if not p.is_file() or p.suffix.lower() == ".pyc":
+                continue
+            rel = p.relative_to(AGENT_OUTPUT_DIR).as_posix()
+            parts = rel.split("/")
+            if any(sk in parts for sk in skip_parts):
+                continue
+            suffix = p.suffix.lower()
+            if suffix == spec_suffix or suffix in video_suffixes:
+                files.append(rel)
 
         def sort_key(f: str) -> tuple:
-            # <user>/<hex>/<name>.ts：目录名（hex）倒序，新生成的靠前
+            # <user>/<hex>/...：目录名（第 2 段）hex 倒序，新生成的靠前
             parts = f.split("/")
             if len(parts) >= 3:
-                hex_dir = parts[-2]
-                return (0, -int(hex_dir, 16) if hex_dir.isalnum() and len(hex_dir) == 16 else 0, parts[-1])
+                hex_dir = parts[1]
+                hex_val = -int(hex_dir, 16) if re.fullmatch(r"[0-9a-f]{16}", hex_dir) else 0
+                return (0, hex_val, f)
             if len(parts) == 2:
                 # <user>/<name>.ts（用户目录平铺）
                 return (1, 0, parts[-1])

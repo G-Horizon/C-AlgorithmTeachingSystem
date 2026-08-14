@@ -14,7 +14,7 @@
  * 纯函数 reducer，便于测试与跨步复用。所有状态用不可变更新。
  */
 
-import { ELICIT_STEPS, SOLVE_STEPS, type AgentMode } from "./agentPrompt";
+import { ELICIT_STEPS, SOLVE_STEPS, VIDEO_STEPS, type AgentMode } from "./agentPrompt";
 
 export type AgentStepKey =
   | "elicit"
@@ -24,7 +24,9 @@ export type AgentStepKey =
   | "verify"
   | "analyze"
   | "solve"
-  | "design";
+  | "design"
+  | "skeleton-match"
+  | "render";
 
 export type AgentStepStatus = "pending" | "running" | "done";
 
@@ -101,7 +103,8 @@ export type OpenCodeSseEvent = {
 
 export function createInitialState(mode: AgentMode): AgentRunState {
   // steps 初始为空——前端不再写死五步，运行到哪一步（出现阶段标记）才加入哪一步。
-  const available = mode === "elicit" ? [...ELICIT_STEPS] : [...SOLVE_STEPS];
+  const available =
+    mode === "elicit" ? [...ELICIT_STEPS] : mode === "solve" ? [...SOLVE_STEPS] : [...VIDEO_STEPS];
   return {
     steps: [],
     statuses: {},

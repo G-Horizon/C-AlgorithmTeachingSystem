@@ -5148,6 +5148,10 @@ h1 {
   color: #0369a1;
   background: #e0f2fe;
 }
+.generate-topic-mode.video {
+  color: #be185d;
+  background: #fce7f3;
+}
 .generate-topic-time {
   font-size: 11px;
   color: #94a3b8;
@@ -7803,6 +7807,10 @@ h1 {
 [data-theme="dark"] .generate-page .generate-topic-mode.solve {
   color: #7dd3fc;
   background: rgba(14, 165, 233, 0.18);
+}
+[data-theme="dark"] .generate-page .generate-topic-mode.video {
+  color: #f9a8d4;
+  background: rgba(190, 24, 93, 0.2);
 }
 [data-theme="dark"] .generate-page .generate-input-pane {
   border-color: #2b3b58;

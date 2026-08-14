@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Send,
   Sparkles,
+  Video,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -23,6 +24,7 @@ import {
   buildBrainstormAnswerPrompt,
   buildBrainstormGeneratePrompt,
   buildBrainstormInitPrompt,
+  buildVideoPrompt,
   extractBrainstormOptions,
   stripBrainstormMarkers,
   type AgentMode,
@@ -90,6 +92,7 @@ function hexOfDir(dir: string): string {
 const AGENT_MODES: { key: AgentMode; label: string; hint: string }[] = [
   { key: "elicit", label: "教研提需", hint: "追问教研老师，按五步流程生产互动" },
   { key: "solve", label: "习题求解", hint: "AI 自己解题并通过判题，再交互呈现" },
+  { key: "video", label: "视频生成", hint: "输入需求，六步生成 Manim 教学视频" },
 ];
 
 const STEP_TITLES: Record<string, string> = {
@@ -101,6 +104,8 @@ const STEP_TITLES: Record<string, string> = {
   analyze: "题目分析",
   solve: "代码求解与判题",
   design: "交互设计",
+  "skeleton-match": "骨架匹配",
+  render: "渲染 480p15",
 };
 
 const STEP_RUNNING_HINT: Record<string, string> = {
@@ -112,6 +117,8 @@ const STEP_RUNNING_HINT: Record<string, string> = {
   analyze: "正在分析题目思路…",
   solve: "正在写解并提交判题…",
   design: "正在把解题过程映射为交互设计…",
+  "skeleton-match": "正在按视频设计文档选择骨架模板…",
+  render: "正在渲染 480p15 审片版（约 1~5 分钟，请耐心等待）…",
 };
 
 /** 教研提需：从模板开始（点击把模板需求填入文本框，可再修改）。 */
@@ -163,6 +170,58 @@ const REQUIREMENT_TEMPLATES = [
 
 ## 其它说明
 已有视频，需要互动衔接；孩子对"递归拆分"比较陌生，需要分步清晰、有进度反馈。`,
+  },
+];
+
+/** 视频生成：从模板开始（点击把模板需求填入文本框，可再修改）。 */
+const VIDEO_REQUIREMENT_TEMPLATES = [
+  {
+    id: "video-bubble-sort",
+    title: "冒泡排序视频",
+    text: `## 目标课时
+冒泡排序
+
+## 需求
+做一支冒泡排序教学视频：横排数组格，指针逐对比较相邻数字，大的冒到右侧；每轮结束最大的数固定到右侧已排序区（绿色）。画面要清楚展示"每一轮把最大值冒到底"。
+
+## 其它说明
+4-6 年级学生，冒泡排序风格参考现有 C02-02 分镜；学生可见代码为双层 for + swap 的 C++。`,
+  },
+  {
+    id: "video-selection-sort",
+    title: "选择排序视频",
+    text: `## 目标课时
+选择排序
+
+## 需求
+做一支选择排序教学视频：每轮扫描选出最小值，用指针标注 minIndex 的更新过程，找到后把最小值与边界位置交换并固定为绿色已排序区。要体现"每轮找最小"的扫描感。
+
+## 其它说明
+参照现有 C02-04 选择排序风格；数据 5~7 个整数；学生可见代码含双重循环。`,
+  },
+  {
+    id: "video-climb-stairs",
+    title: "爬楼梯递推视频",
+    text: `## 目标课时
+爬楼梯（递推）
+
+## 需求
+做一支递推教学视频：n 级台阶，每次走 1 或 2 级，用状态格展示 f[i] = f[i-1] + f[i-2] 的递推过程，来源箭头标出每个状态从哪两个状态推来。
+
+## 其它说明
+4-6 年级，递推章节；参照 C03-03 分镜；表格/状态格主对象，递推式学生可见 C++。`,
+  },
+  {
+    id: "video-bfs-grid",
+    title: "迷宫 BFS 视频",
+    text: `## 目标课时
+广度优先搜索（网格）
+
+## 需求
+做一支 BFS 教学视频：网格迷宫，起点出发逐层向外扩展，队列按层序出队，已访问格标色，展示"按层扩散、先到先得"的搜索过程。
+
+## 其它说明
+参照 C08-03 分镜；网格主对象 + 队列可视化；学生可见代码含 queue 与 visited 数组。`,
   },
 ];
 
@@ -287,7 +346,8 @@ export default function GenerateAgentPage() {
    *  solve 的 phase 恒为 "input"，用"是否已开始"区分起点面与运行视图。 */
   const showInputPane =
     phase === "input" && !generating && !runState.done && !runState.error && runState.steps.length === 0;
-  const showRunView = (mode === "solve" || (mode === "elicit" && phase === "generate")) && !showInputPane;
+  const showRunView =
+    (mode === "solve" || mode === "video" || (mode === "elicit" && phase === "generate")) && !showInputPane;
 
   /** 本次生成专属目录（outputDirRef）内的产物文件：直接定位到刚生成的内容，不靠"最新"猜。 */
   const thisRunFiles = useMemo(() => {
@@ -306,7 +366,11 @@ export default function GenerateAgentPage() {
         : phase === "input"
           ? "用一段话（或 Markdown）描述你想做的互动课时，越具体越好…（Enter 开始追问）"
           : "生成中，Agent 正在生产互动实验…"
-      : "习题求解由 AI 自动完成，无需输入";
+      : mode === "video"
+        ? phase === "input"
+          ? "用一段话（或 Markdown）描述你想制作的算法教学视频…（Enter 开始生成）"
+          : "生成中，Agent 正在制作视频（渲染约需数分钟）…"
+        : "习题求解由 AI 自动完成，无需输入";
   const composerDisabled =
     mode === "elicit"
       ? phase === "input"
@@ -314,11 +378,14 @@ export default function GenerateAgentPage() {
         : phase === "brainstorm"
           ? !runState.brainstormTurnEnded || sending
           : true
-      : true;
+      : mode === "video"
+        ? phase !== "input"
+        : true;
   /** composer 输入框的 value/变更：input 阶段编辑需求，brainstorm/generate 阶段编辑回答草稿。 */
-  const composerValue = mode === "elicit" && phase === "input" ? requirement : draft;
+  const composerValue =
+    (mode === "elicit" || mode === "video") && phase === "input" ? requirement : draft;
   const setComposerValue = (value: string) => {
-    if (mode === "elicit" && phase === "input") setRequirement(value);
+    if ((mode === "elicit" || mode === "video") && phase === "input") setRequirement(value);
     else setDraft(value);
   };
 
@@ -437,7 +504,7 @@ export default function GenerateAgentPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [importDialogOpen]);
 
-  /** 统一入口：elicit → 开始追问（建会话进入 brainstorm）；solve → 直接开始生成。 */
+  /** 统一入口：elicit → 开始追问（建会话进入 brainstorm）；video → 六步视频生成；solve → 直接开始生成。 */
   const startGeneration = async () => {
     if (generating) return;
     if (mode === "elicit") {
@@ -446,6 +513,12 @@ export default function GenerateAgentPage() {
         return;
       }
       await startElicitBrainstorm();
+    } else if (mode === "video") {
+      if (!requirement.trim()) {
+        setError("请先填写需求描述（一段话或 Markdown 均可，越具体越好）。");
+        return;
+      }
+      await startVideoGeneration();
     } else {
       await startSolveGeneration();
     }
@@ -593,6 +666,47 @@ export default function GenerateAgentPage() {
     subscribeSse();
   };
 
+  /** 视频生成：直接开始生成（algorithm-manim-builder 六步：追问 → 设计文档 → 骨架匹配 → 场景生产 → 渲染 → 自验）。 */
+  const startVideoGeneration = async () => {
+    setError(null);
+    setOutputs(null);
+    setRawEvents([]);
+    doneRef.current = false;
+    setGenerating(true);
+    setRunState({
+      ...createInitialState("video"),
+      flow: [{ kind: "agent", text: "正在建立与 Agent 的连接…", ts: Date.now() }],
+    });
+
+    const ok = await configureProvider();
+    if (!ok) {
+      setGenerating(false);
+      setRunState(createInitialState("video"));
+      doneRef.current = false;
+      return;
+    }
+
+    const prompt = buildVideoPrompt({
+      mode: "video",
+      lessonTitle: requirementTitle(),
+      description: requirement.trim(),
+      outputDir: outputDirRef.current ?? "frontend/src/agent-output/",
+    });
+    const sessionData = await openSession(prompt);
+    if (!sessionData) {
+      setGenerating(false);
+      setRunState(createInitialState("video"));
+      doneRef.current = false;
+      return;
+    }
+    if (outputDirRef.current) {
+      setActiveRunHex(hexOfDir(outputDirRef.current));
+      // 开始生成 → 立刻在左侧新建话题（临时标题用需求开头，LLM 短名完成后覆盖）
+      reportRun(hexOfDir(outputDirRef.current), deriveTempTitle(), "generating");
+    }
+    subscribeSse();
+  };
+
   /** 追问阶段：老师回答 Agent 的追问（每轮一次 prompt_async，同一会话延续上下文）。
    *  text 缺省取底部输入框草稿；点选项按钮时直接传选项文本。 */
   const sendBrainstormAnswer = async (answerText?: string) => {
@@ -721,7 +835,7 @@ export default function GenerateAgentPage() {
                   void fetchRuns();
                 }}
               >
-                {item.key === "elicit" ? <Sparkles size={14} /> : <FileText size={14} />}
+                {item.key === "elicit" ? <Sparkles size={14} /> : item.key === "video" ? <Video size={14} /> : <FileText size={14} />}
                 {item.label}
               </button>
             ))}
@@ -759,7 +873,9 @@ export default function GenerateAgentPage() {
                     className={`generate-topic-item ${active ? "active" : ""} ${clickable ? "" : "locked"}`}
                     title={
                       clickable
-                        ? "打开这个互动实验"
+                        ? run.mode === "video"
+                          ? "打开这支视频"
+                          : "打开这个互动实验"
                         : run.status === "error"
                           ? "本次生成失败"
                           : run.status === "generating"
@@ -769,7 +885,11 @@ export default function GenerateAgentPage() {
                     onClick={() => {
                       if (!clickable) return;
                       setActiveRunHex(run.hex_id);
-                      navigate(`/interactive/agent-output?file=${encodeURIComponent(run.files[0])}`);
+                      if (run.mode === "video") {
+                        navigate(`/interactive/agent-output?hex=${encodeURIComponent(run.hex_id)}`);
+                      } else {
+                        navigate(`/interactive/agent-output?file=${encodeURIComponent(run.files[0])}`);
+                      }
                     }}
                   >
                     <span className="generate-topic-item-title">
@@ -781,7 +901,7 @@ export default function GenerateAgentPage() {
                     </span>
                     <span className="generate-topic-meta">
                       <span className={`generate-topic-mode ${run.mode}`}>
-                        {run.mode === "solve" ? "求解" : "提需"}
+                        {run.mode === "video" ? "视频" : run.mode === "solve" ? "求解" : "提需"}
                       </span>
                       <span className="generate-topic-time">{runTimeLabel(run.created_at)}</span>
                     </span>
@@ -827,6 +947,18 @@ export default function GenerateAgentPage() {
                   Agent 会逐轮追问教学目标、孩子怎么操作、反馈方式等细节，问清楚后再自动生成。
                 </p>
                 <p className="generate-input-pane-hint">想从已有课程入手？点左侧历史话题直接打开之前生成的作品。</p>
+              </div>
+            ) : mode === "video" ? (
+              <div className="generate-input-pane video">
+                <div className="generate-input-pane-icon">
+                  <Video size={20} />
+                </div>
+                <h3>视频生成</h3>
+                <p>
+                  在下方输入框用一段话（或 Markdown）描述你想做的算法教学视频，可以很模糊。点「开始生成」后，
+                  Agent 会按六步流程（追问 → 设计文档 → 骨架匹配 → 场景生产 → 渲染 480p15 → 自验）自动完成。
+                </p>
+                <p className="generate-input-pane-hint">渲染约需数分钟，请耐心等待；成片会写入专属产物目录，可在产物页播放。</p>
               </div>
             ) : (
               <div className="generate-input-pane solve">
@@ -894,7 +1026,8 @@ export default function GenerateAgentPage() {
           )}
 
           {/* 需求描述卡（追问/生成阶段可见，可折叠回看） */}
-          {mode === "elicit" && phase !== "input" && (
+          {(mode === "elicit" || mode === "video") &&
+            (mode === "video" ? generating || runState.steps.length > 0 : phase !== "input") && (
             <details className="requirement-card" open>
               <summary>
                 <strong>需求描述</strong>
@@ -1044,9 +1177,9 @@ export default function GenerateAgentPage() {
             <div className="generate-outputs" role="status">
               <CheckCircle2 size={20} />
               <div>
-                <strong>Agent 产物已生成</strong>
+                <strong>{mode === "video" ? "视频产物已生成" : "Agent 产物已生成"}</strong>
                 <span>
-                  {outputs.files.slice(0, 8).map((file) => (
+                  {(mode === "video" ? thisRunFiles.slice(0, 8) : outputs.files.slice(0, 8)).map((file) => (
                     <span className="generate-output-file" key={file}>
                       {file.replace(/^.*\//, "")}
                     </span>
@@ -1054,21 +1187,41 @@ export default function GenerateAgentPage() {
                   {outputs.files.length > 8 && <span className="generate-output-file">…</span>}
                 </span>
                 <span>
-                  已写入 <code>{outputs.dir}</code>。可直接进入产物页交互体验，或在 SpecLab 校验，或注册进 specRegistry 接入课时。
+                  {mode === "video" ? (
+                    <>
+                      已写入 <code>{outputs.dir}</code>。可在产物页播放 480p15 成片、查看设计文档与场景源码；审片交接由人工完成。
+                    </>
+                  ) : (
+                    <>
+                      已写入 <code>{outputs.dir}</code>。可直接进入产物页交互体验，或在 SpecLab 校验，或注册进 specRegistry 接入课时。
+                    </>
+                  )}
                 </span>
               </div>
               <div className="generate-output-actions">
-                <Link
-                  className="generate-output-link"
-                  to={`/interactive/agent-output?file=${encodeURIComponent(thisRunFiles[0] ?? outputs.files[0])}`}
-                >
-                  <Play size={16} />
-                  进入产物交互页
-                </Link>
-                <Link className="generate-output-link" to="/interactive/spec-lab">
-                  <FlaskConical size={16} />
-                  在 SpecLab 校验
-                </Link>
+                {mode === "video" ? (
+                  <Link
+                    className="generate-output-link"
+                    to={`/interactive/agent-output?hex=${encodeURIComponent(outputDirRef.current ? hexOfDir(outputDirRef.current) : "")}`}
+                  >
+                    <Video size={16} />
+                    进入产物页看视频
+                  </Link>
+                ) : (
+                  <>
+                    <Link
+                      className="generate-output-link"
+                      to={`/interactive/agent-output?file=${encodeURIComponent(thisRunFiles[0] ?? outputs.files[0])}`}
+                    >
+                      <Play size={16} />
+                      进入产物交互页
+                    </Link>
+                    <Link className="generate-output-link" to="/interactive/spec-lab">
+                      <FlaskConical size={16} />
+                      在 SpecLab 校验
+                    </Link>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -1081,7 +1234,9 @@ export default function GenerateAgentPage() {
                 <span>
                   {runState.error
                     ? runState.error
-                    : "Agent 已按 Skill 五步流程产出 spec 到 agent-output/ 目录，视频可作为互动兜底。"}
+                    : mode === "video"
+                      ? "Agent 已按六步流程产出视频到 agent-output/ 目录，含 480p15 成片、设计文档与场景源码。"
+                      : "Agent 已按 Skill 五步流程产出 spec 到 agent-output/ 目录，视频可作为互动兜底。"}
                 </span>
               </div>
               <button type="button" onClick={() => resetRun()}>
@@ -1114,17 +1269,23 @@ export default function GenerateAgentPage() {
             </>
           )}
 
-          {mode === "elicit" && phase === "input" && (
+          {(mode === "elicit" || mode === "video") && phase === "input" && (
             <ol className="generate-step-list">
               <li className="generate-step-card pending generate-step-waiting">
                 <div className="generate-step-head">
                   <span className="generate-step-index">
-                    <MessageSquare size={14} />
+                    {mode === "video" ? <Video size={14} /> : <MessageSquare size={14} />}
                   </span>
-                  <strong>在下方输入框填写需求 → 点「开始追问」</strong>
+                  <strong>
+                    {mode === "video"
+                      ? "在下方输入框填写需求 → 点「开始生成」"
+                      : "在下方输入框填写需求 → 点「开始追问」"}
+                  </strong>
                 </div>
                 <p className="generate-step-summary">
-                  Agent 会先逐轮追问教学需求（一次一个问题），确认后再按五步流程自动生成互动实验。
+                  {mode === "video"
+                    ? "Agent 会按六步流程自动制作：追问 → 设计文档 → 骨架匹配 → 场景生产 → 渲染 480p15 → 自验。"
+                    : "Agent 会先逐轮追问教学需求（一次一个问题），确认后再按五步流程自动生成互动实验。"}
                 </p>
               </li>
             </ol>
@@ -1133,10 +1294,10 @@ export default function GenerateAgentPage() {
 
           {/* 底部 composer：输入 + 主操作（Cherry Studio 风格，固定在右列底部） */}
           <div className="generate-composer" aria-label="输入与操作">
-            {mode === "elicit" && phase === "input" && (
+            {(mode === "elicit" || mode === "video") && phase === "input" && (
               <div className="generate-composer-templates">
                 <span>从模板开始：</span>
-                {REQUIREMENT_TEMPLATES.map((template) => (
+                {(mode === "video" ? VIDEO_REQUIREMENT_TEMPLATES : REQUIREMENT_TEMPLATES).map((template) => (
                   <button
                     type="button"
                     className="requirement-template-chip"
@@ -1156,7 +1317,7 @@ export default function GenerateAgentPage() {
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
-                    if (mode === "elicit" && phase === "input") {
+                    if ((mode === "elicit" || mode === "video") && phase === "input") {
                       void startGeneration();
                     } else if (mode === "elicit" && phase === "brainstorm" && runState.brainstormTurnEnded) {
                       void sendBrainstormAnswer();
@@ -1207,6 +1368,17 @@ export default function GenerateAgentPage() {
                     生成中…
                   </button>
                 )}
+                {mode === "video" && (
+                  <button
+                    type="button"
+                    className="generate-composer-primary"
+                    onClick={startGeneration}
+                    disabled={generating || !requirement.trim()}
+                  >
+                    {generating ? <Loader2 className="spin" size={16} /> : <Video size={16} />}
+                    {generating ? "处理中…" : "开始生成"}
+                  </button>
+                )}
                 {mode === "solve" && (
                   <button
                     type="button"
@@ -1222,7 +1394,7 @@ export default function GenerateAgentPage() {
             </div>
             <div className="generate-composer-meta">
               <span className="generate-composer-meta-target">
-                {mode === "elicit" ? (
+                {mode === "elicit" || mode === "video" ? (
                   <>
                     目标课时：<strong>{requirementTitle()}</strong>
                   </>

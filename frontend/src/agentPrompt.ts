@@ -7,7 +7,7 @@
  * 避免 agent 改动已交付内容。
  */
 
-export type AgentMode = "elicit" | "solve";
+export type AgentMode = "elicit" | "solve" | "video";
 
 export type ProblemStatement = {
   statement: string;
@@ -33,9 +33,13 @@ export type GenerateTarget = {
 
 export const ELICIT_STEPS = ["elicit", "design-doc", "spec-match", "produce", "verify"] as const;
 export const SOLVE_STEPS = ["analyze", "solve", "design", "produce", "verify"] as const;
+/** 视频生产（algorithm-manim-builder 六步）：追问 → 设计文档 → 骨架匹配 → 场景生产 → 渲染 → 自验。 */
+export const VIDEO_STEPS = ["elicit", "design-doc", "skeleton-match", "produce", "render", "verify"] as const;
 
 export function stepsForMode(mode: AgentMode): readonly string[] {
-  return mode === "elicit" ? ELICIT_STEPS : SOLVE_STEPS;
+  if (mode === "elicit") return ELICIT_STEPS;
+  if (mode === "solve") return SOLVE_STEPS;
+  return VIDEO_STEPS;
 }
 
 const MODE_STEP_HINTS: Record<AgentMode, readonly string[]> = {
@@ -52,6 +56,14 @@ const MODE_STEP_HINTS: Record<AgentMode, readonly string[]> = {
     "design：把思路映射为交互设计，按 references/renderer-selection.md 选渲染器、定 kind。",
     "produce：产出 frontend/src/agent-output/<新文件名>.ts（纯函数 createXxxSpec），并把文件内容原样打印在消息里。",
     "verify：跑 npx tsx scripts/check_specs.ts 自证 error 清零（该脚本已覆盖 agent-output/ 下全部产物，含本次新文件）；再跑 python scripts/verify_spec_interactive.py <产物路径> 自证浏览器能交互到 complete（进入后第一步就能操作，不能有\"柱体能看不能动\"的死步骤）；两道都过才算完成，不过则回 produce 修复。",
+  ],
+  video: [
+    "elicit：按 refs/追问问题集.md 的 7 层问题自问自答 3~5 句给出推荐（教学目标→受众→关键状态→镜头分镜→节奏→视觉/代码映射→验收），不要展示内部思考。",
+    "design-doc：按 templates/视频设计文档模板.md 整理 <hex>/视频设计.md（六段：教学定位 / 镜头分镜 / 呈现层设计 / 代码映射 / 节奏 / 验收）。",
+    "skeleton-match：读设计文档的「呈现层设计」段，用 manim/common/skeleton.py 的 select_skeleton() 选骨架（A 数组/B 表格/C 树递归/D 网格），记录要用的公共件清单。",
+    "produce：产出 <hex>/<topic>_scene.py，类名 <Topic>Visualization（含 Visualization 后缀 + construct 方法），一个镜头一个方法，顶层导入公共件（from scene_shell import ...），学生可见代码为完整 C++（3~10 行）。",
+    "render：用下方渲染命令把 480p15 渲染到 <hex>/media/（约 1~5 分钟；被中断就查 media/videos/<topic>_scene/480p15/<Class>.mp4 是否已生成，有则继续、无则原样重跑同一条命令）。",
+    "verify：跑 check_scene_skeleton.py + check_text_collisions.py（sparse 模式，不跑 full）+ ffmpeg 抽 3~5 帧到 <hex>/frames/ + 写 <hex>/自验清单.md，无 P0/P1 后输出交接说明（**不运行 reviewer 做完整审片**，交接由人在产物页完成）。",
   ],
 };
 
@@ -120,6 +132,82 @@ export function buildAgentPrompt(target: GenerateTarget): string {
     `8. **CODE 常量保持精简**：参考 bubbleSortSpec.ts 的短代码风格，只保留讲算法必需的核心片段，去掉不影响理解的样板（可省 #include/using/main 包壳），每行尽量 ≤34 字符，避免代码面板 340px 宽度下折行导致高亮行错位。`,
     `9. **codeLine 必须与实际行号一致**：所有行号按 1 起算；最终确定 CODE 后，逐行重数一遍每个 codeLine 常量指向的确实是打印代码里对应语义的行（如"判断"步指向 if 条件行、"选中"步指向执行行），改过一行代码就重新核对，防止整体偏一行。`,
     `10. **最后输出话题标题**：verify 完成后，单独输出一行 〔title〕...〔/title〕，用 ≤10 字中文短名概括这个互动实验（如"冒泡排序的交换次数"）。只输出标题本身，不要标点、不要"标题："前缀、不要解释。前端会把它作为历史话题名。`,
+    ``,
+    `现在开始，按阶段标记契约输出。`,
+  ].join("\n");
+}
+
+/** 场景文件顶部引导脚本：向上探测项目根，把 manim/common 加入 sys.path。
+ *  agent 生成的场景写在 agent-output/<hex>/ 深层目录，公共件在项目根 manim/common/，
+ *  用 while 向上探测（而不是写死 parents[N]），cwd 无关、深度变化都不坏。
+ *  注意项目 manim/ 目录不是 Python 包（无 __init__.py），from manim import * 命中 pip 的 manim 库。 */
+const VIDEO_SYS_PATH_BOOTSTRAP = `from pathlib import Path
+import sys
+
+from manim import *  # noqa: E402
+
+_here = Path(__file__).resolve()
+_root = _here
+while not (_root / "manim" / "common").is_dir() and _root != _root.parent:
+    _root = _root.parent
+_common = _root / "manim" / "common"
+if str(_common) not in sys.path:
+    sys.path.insert(0, str(_common))`;
+
+/**
+ * 视频生产（algorithm-manim-builder 六步）prompt：elicit → design-doc →
+ * skeleton-match → produce → render → verify 生产一支 Manim 教学视频。
+ * 与互动 spec 的 buildAgentPrompt 并列；渲染在 render 步由 agent 自跑
+ * （-ql 480p15 渲染到专属 <hex>/media/，--media_dir 隔离，不污染正式 media/videos/）。
+ */
+export function buildVideoPrompt(target: GenerateTarget): string {
+  const sequence = VIDEO_STEPS.map((s) => `〔${s}〕`).join(" → ");
+  const hints = MODE_STEP_HINTS.video.map((line) => `- ${line}`).join("\n");
+  const dir = target.outputDir ?? "frontend/src/agent-output/";
+
+  return [
+    `你是"算法教学视频"生产 Agent，任务：为下面这个课时制作一支 Manim 教学视频（480p15 审片版）。`,
+    ``,
+    `## 目标`,
+    `课时/题目：${target.lessonTitle}`,
+    `需求（Markdown，可能模糊，由你在 elicit 步自问自答细化）：`,
+    `---需求开始---`,
+    target.description || "（无）",
+    `---需求结束---`,
+    ``,
+    `## 方法`,
+    `严格按 .claude/skills/algorithm-manim-builder/SKILL.md 六步流程执行；用 glob/grep 快速定位关键信息，`,
+    `不要逐个读取大文件；参照 manim/scenes/sorting/*_scene.py 的既有写法（sys.path 引导 + 顶层公共件 import + 镜头方法结构）。`,
+    ``,
+    `## 阶段标记契约（必须遵守）`,
+    `前端会按你输出的阶段标记**实时显示当前步骤**：运行到哪一步，页面就显示哪一步，其余步骤不出现。因此必须严格遵守：`,
+    `1. **按顺序一个阶段一个阶段来**：先单独输出本阶段开始标记 〔stepkey〕 + 1~3 句面向学生/教研/评审的摘要（做了什么、结论是什么，不要展示内部思考细节）→ 执行本阶段工作 → 输出 〔stepkey✓〕 + 结论 → 才进入下一阶段。`,
+    `2. **不要跳步、不要提前打印后续阶段的标记**。每一步的 〔stepkey〕 只在该步真正开始时输出，〔stepkey✓〕 只在该步完成后输出；一次只出现一个阶段的标记。`,
+    `3. 阶段序列（依次）：${sequence}`,
+    `4. **速度**：不要为找"标准答案"反复读大文件——用 glob/grep 快速定位，参考 SKILL.md 与 manim/scenes/sorting/*_scene.py 足够；elicit 用自问自答 3~5 句给出推荐即可。`,
+    `${hints}`,
+    ``,
+    `## 硬约束`,
+    `1. 产物**只写**到本次请求专属目录 ${dir}（相对项目根）：<topic>_scene.py、视频设计.md、media/（渲染输出）、frames/（抽帧）、自验清单.md。`,
+    `2. **严禁**修改项目内任何其他文件（manim/scenes/、docs/、media/、scripts/、frontend/src/ 现有内容），也**不要读**其他请求生成的内容；需要参考时只读公共件（manim/common/、manim/scenes/skeletons/、SKILL.md、refs/）。`,
+    `3. 场景文件顶部必须带下面的 sys.path 引导样板，然后**顶层导入**公共件（from scene_shell import ... / from theme import ... / from array_widgets import ...）。**禁止 \`from manim.common...\`（会命中 manim 库的 common 子包）。** 样板（把 ... 换成真实符号）：`,
+    ``,
+    VIDEO_SYS_PATH_BOOTSTRAP,
+    ``,
+    `4. 场景类名必须含 Visualization（如 HeapSortVisualization）并含 construct 方法；一个镜头一个方法（show_intro / show_model / show_process / show_code_mapping 等）；学生可见代码为完整 C++（3~10 行，花括号/分号/int/swap 齐全，绝无 Python 语法）。`,
+    `5. 渲染 480p15（cwd 是项目根；命令**必须单行、无管道、无重定向、无引号嵌套、无 && 或分号**，用正斜杠路径；约 1~5 分钟；bash 被中断就查 mp4 是否已生成，有则继续、无则**原样重跑同一条命令**）：`,
+    ``,
+    `    python -m manim -ql ${dir}/<topic>_scene.py <Topic>Visualization --media_dir ${dir}/media --progress_bar none -v error`,
+    ``,
+    `    成片位于 ${dir}/media/videos/<topic>_scene/480p15/<Topic>Visualization.mp4。`,
+    `6. verify 自验（按顺序，全部通过才算完成；不过则回 produce 修复）：`,
+    `   1) python .claude/skills/algorithm-manim-builder/scripts/check_scene_skeleton.py ${dir}/<topic>_scene.py → 必须输出 SCENE SKELETON CHECK: PASS；`,
+    `   2) python .claude/skills/algorithm-video-quality-reviewer/scripts/check_text_collisions.py ${dir}/<topic>_scene.py <Topic>Visualization → 必须输出"未发现文字碰撞箱重叠"（sparse 模式即可，不要跑 --mode full，耗时）；`,
+    `   3) 用 ffmpeg 抽 3~5 帧到 ${dir}/frames/（命令同样保持单行无管道）；`,
+    `   4) 把自验结果写 ${dir}/自验清单.md，无 P0/P1；`,
+    `   5) **不运行 algorithm-video-quality-reviewer 做完整审片**（会无限审片导致超时）——交接 reviewer 由人在产物页完成，verify 只输出交接说明。`,
+    `7. verify 后用一段自然段总结：产出了哪个场景文件、设计文档、mp4 路径、碰撞检测结果。`,
+    `8. **最后输出话题标题**：verify 完成后，单独输出一行 〔title〕...〔/title〕，用 ≤10 字中文短名概括这支视频（如"冒泡排序的过程动画"）。只输出标题本身，不要标点、不要"标题："前缀、不要解释。前端会把它作为历史话题名。`,
     ``,
     `现在开始，按阶段标记契约输出。`,
   ].join("\n");

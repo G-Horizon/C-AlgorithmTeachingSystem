@@ -2,10 +2,10 @@ import os
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from starlette.middleware.gzip import GZipMiddleware
 
-from app.agent import manager as agent_manager
+from app.agent import AGENT_OUTPUT_DIR, _safe_username, manager as agent_manager
 from app.content.problems import Problem, get_problem, list_problems
 from app.judge.service import create_judge_service
 from app.schemas import (
@@ -281,6 +281,28 @@ def agent_run_record(request: Request, payload: RunRecordRequest) -> dict:
         title=payload.title,
         status=payload.status,
     )
+
+
+@app.get("/api/agent/file")
+def agent_file(request: Request, path: str = Query(...)) -> FileResponse:
+    """提供 agent-output/ 下的产物文件（视频 mp4 / 设计文档 md / 场景源码 py）。
+
+    path 是相对 agent-output/ 的完整路径（如 local/<hex>/xxx.ts，与 /api/agent/outputs
+    返回一致）；resolve 后必须仍在当前用户的产物目录内（防路径穿越 + 防越权读他人产物）。
+    """
+    username = _safe_username(get_current_username(request))
+    user_base = AGENT_OUTPUT_DIR / username
+    target = (AGENT_OUTPUT_DIR / path).resolve()
+    if not target.is_relative_to(user_base.resolve()) or not target.is_file():
+        raise HTTPException(status_code=404, detail="file not found")
+    media_type = {
+        "mp4": "video/mp4",
+        "png": "image/png",
+        "md": "text/markdown; charset=utf-8",
+        "py": "text/plain; charset=utf-8",
+        "ts": "text/plain; charset=utf-8",
+    }.get(target.suffix.lower().lstrip("."), "application/octet-stream")
+    return FileResponse(target, media_type=media_type)
 
 
 def _problem_summary(problem: Problem) -> ProblemSummary:

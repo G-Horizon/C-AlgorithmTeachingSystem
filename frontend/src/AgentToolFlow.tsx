@@ -28,6 +28,8 @@ const STEP_LABELS: Record<string, string> = {
   analyze: "题目分析",
   solve: "代码求解与判题",
   design: "交互设计",
+  "skeleton-match": "骨架匹配",
+  render: "渲染 480p15",
 };
 
 /** 状态徽章（参考 cherry-studio 的 ToolStatusIndicator）。 */

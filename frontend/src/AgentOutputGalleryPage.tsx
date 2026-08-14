@@ -1,9 +1,10 @@
 import { Component, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Bot, CheckCircle2, ChevronRight, FlaskConical, Loader2 } from "lucide-react";
+import { Bot, CheckCircle2, ChevronRight, Clapperboard, FlaskConical, Loader2 } from "lucide-react";
 import SpecRenderer from "./SpecRenderer";
 import { validateSpec, type ValidationIssue } from "./specValidation";
 import type { InteractionSpec } from "./interactionSpec";
+import { MarkdownText } from "./MarkdownText";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
 
@@ -41,6 +42,81 @@ class SpecPreviewBoundary extends Component<{ children: ReactNode }, { error: st
     }
     return this.props.children;
   }
+}
+
+/** 一个视频产物的展示面板：播放 480p15 成片 + 折叠查看设计文档与场景源码。 */
+function VideoGroupPanel({
+  hex,
+  files,
+  active,
+  onActivate,
+}: {
+  hex: string;
+  files: string[];
+  active: boolean;
+  onActivate: () => void;
+}) {
+  const mp4 =
+    files.find((f) => f.endsWith(".mp4") && f.includes("/480p15/")) ?? files.find((f) => f.endsWith(".mp4"));
+  const md = files.find((f) => f.endsWith(".md"));
+  const py = files.find((f) => f.endsWith(".py"));
+  const [mdText, setMdText] = useState<string | null>(null);
+  const [pyText, setPyText] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (md) {
+      fetch(`${API_BASE_URL}/api/agent/file?path=${encodeURIComponent(md)}`)
+        .then((r) => (r.ok ? r.text() : ""))
+        .then((t) => setMdText(t))
+        .catch(() => setMdText(null));
+    }
+    if (py) {
+      fetch(`${API_BASE_URL}/api/agent/file?path=${encodeURIComponent(py)}`)
+        .then((r) => (r.ok ? r.text() : ""))
+        .then((t) => setPyText(t))
+        .catch(() => setPyText(null));
+    }
+  }, [md, py]);
+
+  return (
+    <div className={`video-group-panel ${active ? "active" : ""}`}>
+      <button type="button" className="video-group-head" onClick={onActivate}>
+        <Clapperboard size={16} />
+        <strong>{hex}</strong>
+        <span className="video-group-badge">视频产物</span>
+        <span className="video-group-note">{mp4 ? mp4.replace(/^.*\//, "") : "未找到成片"}</span>
+      </button>
+      {mp4 && (
+        <video
+          className="video-group-player"
+          controls
+          preload="metadata"
+          src={`${API_BASE_URL}/api/agent/file?path=${encodeURIComponent(mp4)}`}
+        />
+      )}
+      <div className="video-group-files">
+        {files.map((f) => (
+          <span className="video-group-file" key={f}>
+            {f}
+          </span>
+        ))}
+      </div>
+      {md && (
+        <details open={active}>
+          <summary>视频设计文档（{md.replace(/^.*\//, "")}）</summary>
+          <div className="video-group-md">
+            {mdText ? <MarkdownText>{mdText}</MarkdownText> : "加载中…"}
+          </div>
+        </details>
+      )}
+      {py && (
+        <details>
+          <summary>场景源码（{py.replace(/^.*\//, "")}）</summary>
+          <pre className="video-group-py">{pyText ?? "加载中…"}</pre>
+        </details>
+      )}
+    </div>
+  );
 }
 
 export default function AgentOutputGalleryPage() {
@@ -97,10 +173,32 @@ export default function AgentOutputGalleryPage() {
       return a.localeCompare(b);
     });
   }, [liveFiles, globFiles]);
-  // 支持 ?file=xxx 直接定位到指定产物（生成完成后点击进入，直接看到交互）
+  // 支持 ?file=xxx 直接定位到指定 spec（生成完成后点击进入，直接看到交互）
   const [searchParams] = useSearchParams();
   const urlFile = searchParams.get("file");
+  // 支持 ?hex=xxx 定位到指定视频产物分组（视频 run 历史话题点击进入）
+  const urlHex = searchParams.get("hex");
   const [selected, setSelected] = useState<string>(urlFile ?? "");
+  const [activeHex, setActiveHex] = useState<string>(urlHex ?? "");
+
+  // 交互 spec 产物（.ts）与视频产物（.py/.md/.mp4/.png）分流：视频产物不进 spec 列表，
+  // 避免 import() 一个 .py 报错；也保证 ?file= 只对 .ts 生效。
+  const specFiles = useMemo(() => files.filter((f) => f.endsWith(".ts")), [files]);
+  const videoFiles = useMemo(() => files.filter((f) => !f.endsWith(".ts")), [files]);
+  // 视频产物按 <user>/<hex>/... 分组（hex 倒序 = 新生成靠前）。
+  const videoGroups = useMemo(() => {
+    const byHex = new Map<string, string[]>();
+    for (const f of videoFiles) {
+      const parts = f.split("/");
+      if (parts.length >= 3) {
+        const hex = parts[1];
+        byHex.set(hex, [...(byHex.get(hex) ?? []), f]);
+      }
+    }
+    return [...byHex.entries()]
+      .map(([hex, groupFiles]) => ({ hex, files: groupFiles.sort() }))
+      .sort((a, b) => b.hex.localeCompare(a.hex));
+  }, [videoFiles]);
   const [state, setState] = useState<{ spec?: InteractionSpec; issues: ValidationIssue[]; loading: boolean; error?: string }>({
     issues: [],
     loading: false,
@@ -134,10 +232,10 @@ export default function AgentOutputGalleryPage() {
   // 等实时列表就绪（能确认 ?file 所指的本次运行产物）后再加载交互，避免落到旧快照的 files[0]
   useEffect(() => {
     if (!liveReady) return;
-    const target = urlFile && files.includes(urlFile) ? urlFile : (files[0] ?? "");
+    const target = urlFile && specFiles.includes(urlFile) ? urlFile : (specFiles[0] ?? "");
     if (target) void loadSpec(target);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlFile, liveReady, files.join(",")]);
+  }, [urlFile, liveReady, specFiles.join(",")]);
 
   const errorCount = state.issues.filter((i) => i.severity === "error").length;
 
@@ -152,14 +250,32 @@ export default function AgentOutputGalleryPage() {
         </p>
       </header>
 
+      {videoGroups.length > 0 && (
+        <section className="agent-output-videos" aria-label="视频产物">
+          <div className="agent-output-side-title">
+            <Clapperboard size={16} />
+            <strong>视频产物（{videoGroups.length}）</strong>
+          </div>
+          {videoGroups.map((group) => (
+            <VideoGroupPanel
+              key={group.hex}
+              hex={group.hex}
+              files={group.files}
+              active={activeHex === group.hex}
+              onActivate={() => setActiveHex(group.hex)}
+            />
+          ))}
+        </section>
+      )}
+
       <div className="agent-output-layout">
         <aside className="agent-output-side" aria-label="产物列表">
           <div className="agent-output-side-title">
             <Bot size={16} />
-            <strong>产物列表（{files.length}）</strong>
+            <strong>产物列表（{specFiles.length}）</strong>
           </div>
           <ul className="agent-output-list">
-            {files.map((file) => (
+            {specFiles.map((file) => (
               <li key={file}>
                 <button
                   type="button"

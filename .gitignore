@@ -61,3 +61,11 @@ oj/judge/judge.yaml
 /*规划*.md
 /*完成情况*.md
 /*进度*.md
+
+# Agent 生成的视频产物：渲染 media 与 __pycache__ 不提交（spec .ts / 场景 .py / 文档 .md 仍提交）
+frontend/src/agent-output/**/media/
+frontend/src/agent-output/**/__pycache__/
+
+# 根目录临时演示视频（非正式课时内容，体积大不提交）
+/视频生成skill演示视频.mp4
+
