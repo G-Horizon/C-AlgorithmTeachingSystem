@@ -79,9 +79,10 @@ step 键固定为：`elicit` → `design-doc` → `spec-match` → `produce` →
 按 `refs/追问问题集.md` 的分层问题逐一追问，原则：
 
 - **一次只问一个主题**，按 教学目标 → 受众 → 知识点拆解 → 操作设计 → 反馈设计 → 边界验收 的顺序。
-- 用户给不出答案时，用选项引导（"拖拽还是点选？"），不替用户做决定。
+- 用户给不出答案时，用选项引导（"拖拽还是点选？"），不替用户做决定。选项用 〔option〕...〔/option〕 包裹（一个选项一个标记，放问题末尾），`/generate` 面板会渲染成可点击按钮，老师点一下即发送，无需复制粘贴。
 - 受众年级决定交互复杂度：4-6 年级要求大操作区、即时反馈、短文案（见规范 §4）。
 - 追问收敛的标志：能说出"孩子做哪一步操作 → 屏幕上发生什么 → 学到什么"的完整循环。
+- **面板逐轮驱动（`/generate` 教研提需）**：在 Agent 生成面板里，追问是交互式的——每次只问一个问题（用 〔question〕...〔/question〕 包裹），问完就停、等老师回答；收到回答后再问下一题；老师说「开始生成」才结束追问进入生成。不要一次问多个、不要自问自答。
 
 产出：追问问答记录（问题 + 回答 + 理解复述）。
 
@@ -105,7 +106,7 @@ step 键固定为：`elicit` → `design-doc` → `spec-match` → `produce` →
 按 `templates/互动组件生产清单.md` 逐项生产。核心原则：
 
 - **步骤引擎先行**：先把”算法过程拆成步骤序列”（每个步骤含类型、涉及下标、说明文案和 `codeLine`），再写渲染。步骤序列是互动、代码高亮、视频/讲义/练习共用的”过程语言”。
-- **spec 生成器模式**：新题目优先产出 `xxxSpec.ts`（纯函数 `createXxxSpec(参数) → InteractionSpec`），参照 `references/renderer-selection.md` 的骨架和现有 `frontend/src/*Spec.ts`；状态必须是每步**不可变快照**，不能共享可变对象。生产渲染层时把 spec 交给 `frontend/src/SpecRenderer.tsx`（按 renderer 自动选模板）预览。
+- **spec 生成器模式**：新题目优先产出 `xxxSpec.ts`（纯函数 `createXxxSpec(参数) → InteractionSpec`），参照 `references/renderer-selection.md` 的骨架和现有 `frontend/src/*Spec.ts`；状态必须是每步**不可变快照**，不能共享可变对象。**`createXxxSpec` 的参数必须带默认值**（产物预览页用无参 `create()` 调用，参数必填会导致加载失败）。生产渲染层时把 spec 交给 `frontend/src/SpecRenderer.tsx`（按 renderer 自动选模板）预览。**每步 `expectedAction` 的类型与所在 kind 必须对照 `references/renderer-selection.md` 的"用户动作契约"表**：sequence 用 `swap`（拖拽 target 这张卡，仅限 compare 步）/`keep`/`select`（点击），图/表/递归/网格/位数组/区间用 `select`（interval 仅限 decide 步）；措辞与动作一致（`select` 说"点"，`swap` 说"拖"，`keep` 说"停"）。用错动作类型或放错 kind 会让用户无论怎么操作都被判定失败，交互卡死。
 - **视频与互动连续化**：已有视频时，优先生产 `video → handoff → interactive` 连续体验。视频与互动共用数据模型、媒体区域和语义色；视频结束后明确交接，不能让孩子无提示地从完成态跳回乱序。提供跳过演示、再看视频和独立视频兜底。
 - **课时聚焦优先**：课时页隐藏无关练习面板并收缩全局导航；互动与代码桌面双栏、移动端单列，代码默认展开并随步骤高亮当前行。
 - **复用现有模式**：组件结构参照 `frontend/src/InteractiveBubbleSort.tsx`（PixiJS 画布 + React 控制层 + 自动演示 + 步骤切换），沿用同一套状态色（比较黄/交换橙/完成绿）。旧版只能作为参考或回退，不得直接覆盖。
@@ -117,7 +118,17 @@ step 键固定为：`elicit` → `design-doc` → `spec-match` → `produce` →
 
 ## 第五步：接入与验证（verify）
 
-0. **Spec 合法性自证**：跑 `npx tsx scripts/check_specs.ts`（或在浏览器打开 `/interactive/spec-lab`），确认产出 spec 的全部 error 规则清零（必填字段 / renderer 合法 / 首末步 kind / codeLine 越界 / 文案 ≤20 字 / kind 合法 / 状态形状 / activeTargets 归属 / 推进路径）；修复到 error 清零后才进入接入。
+**验收标准（必过才"放上来"）**：产物必须通过**两道检测**，任何一道不过都要回 produce 修复，修复后重新跑，直到两道全过才允许接入课时 / 对外展示：
+
+1. **静态校验**：跑 `npx tsx scripts/check_specs.ts`，error 清零（必填字段 / renderer 合法 / 首末步 kind / codeLine 越界 / 文案 ≤20 字 / kind 合法 / 状态形状 / activeTargets 归属 / 推进路径 / **expectedAction 动作类型属于该渲染器合法集**）。check_specs 已覆盖 `frontend/src/agent-output/` 下全部产物，自产新文件不用注册就能被校验到。
+2. **动态交互验收**：跑 `python scripts/verify_spec_interactive.py <你的产物路径>`，必须 **PASS**（能像真人一样点击/拖拽推进到 complete，且**进入后第一步就能操作**，不能出现"柱体能看不能动"的死步骤）。该脚本会以浏览器真实交互驱动产物，任何一步卡住都会 FAIL。
+
+关键体验红线（模板层已兜底，但 spec 层应避免）：
+- **不要造"死步骤"**：sequence 的 `compare` 步如果没配 `expectedAction`，就成了"只有提示没有操作"的死区——用户点柱体没反应。要么给它配交互动作，要么让它的第一步落到可交互步。
+- **第一步就要能玩**：进入产物的第一个非 ready 步骤必须有可操作控件（命中区/按钮），否则用户一进来就判定"无法交互"。
+- 生成完毕把 `verify_spec_interactive.py` 的输出作为验收凭证贴在总结里（如 `[PASS] <path> reason=complete`）。
+
+0. **Spec 合法性自证**：先跑第 1 道静态校验，error 清零后才进入浏览器验收（第 2 道）。
 1. 在 `frontend/src/App.tsx` 用 `lazy` 懒加载新组件，避免拖慢主包。
 2. 在课时页判定处（如 `lesson.id === "bubble-sort"`）切换到新组件；有配套视频时接入连续体验容器，保留“跳过演示 / 再看视频”和独立“视频讲解”兜底入口。
 3. 运行 `npm --prefix frontend run build` 与 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check_demo.ps1 -CleanClone`，确认没有阻断原课程、练习、判题与统计页面。
