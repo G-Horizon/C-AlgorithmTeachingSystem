@@ -5,13 +5,18 @@
       "./.claude/skills"
     ]
   },
-  "model": "anthropic/deepseek-v4-flash",
+  "model": "opencodego/deepseek-v4-pro",
   "provider": {
     "anthropic": {
       "options": {
-        "baseURL": "https://api.deepseek.com/anthropic"
+        "baseURL": "https://opencode.ai/zen/go/v1",
+        "apiKey": "{env:OPENCODE_GO_KEY}"
       },
       "models": {
+        "deepseek-v4-pro": {
+          "name": "deepseek-v4-pro",
+          "tool_call": true
+        },
         "deepseek-v4-flash": {
           "name": "deepseek-v4-flash",
           "tool_call": true
@@ -26,8 +31,16 @@
         "apiKey": "{env:OPENCODE_GO_KEY}"
       },
       "models": {
+        "deepseek-v4-pro": {
+          "name": "deepseek-v4-pro",
+          "tool_call": true
+        },
         "deepseek-v4-flash": {
           "name": "deepseek-v4-flash",
+          "tool_call": true
+        },
+        "minimax-m3": {
+          "name": "minimax-m3",
           "tool_call": true
         }
       }

@@ -112,6 +112,24 @@ class RunRecordRequest(BaseModel):
     mode: str = Field(..., pattern="^(elicit|solve|video)$")
     title: str = Field(..., min_length=1, max_length=60)
     status: str = Field(..., pattern="^(generating|done|error)$")
+    stage: str | None = Field(default=None, description="细粒度状态（追问中/生成中/渲染中/待审/完成），可选")
+    session_id: str | None = Field(default=None, description="对应 opencode 会话 ID（恢复进度用），可选")
+
+
+class RunStageRequest(BaseModel):
+    """前端逐格上报六步状态：按 hex_id 更新 stage 并同步飞书生产任务表。"""
+
+    hex_id: str = Field(..., min_length=8, max_length=64)
+    stage: str = Field(..., min_length=1, max_length=20)
+
+
+class RequirementRequest(BaseModel):
+    """妙搭教研提需（IP-04）→ 生产任务表「待生产」行。"""
+
+    title: str = Field(..., min_length=1, max_length=60)
+    mode: str = Field(..., pattern="^(elicit|solve|video)$")
+    detail: str = Field(..., min_length=1, max_length=2000)
+    hex_id: str | None = Field(default=None, description="可选，重复提交同一需求时传")
 
 
 class SubmissionStatsSummary(BaseModel):

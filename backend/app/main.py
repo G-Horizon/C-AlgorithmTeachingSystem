@@ -16,7 +16,9 @@ from app.schemas import (
     ProblemDetail,
     ProblemSubmissionStats,
     ProblemSummary,
+    RequirementRequest,
     RunRecordRequest,
+    RunStageRequest,
     SampleCase,
     SubmissionRecord,
     SubmissionRequest,
@@ -74,6 +76,20 @@ app.add_middleware(
 # 后 add 的中间件在外层：GZip 放最后 → 最外层，先于 CORS/路由压缩响应。
 # minimum_size=1024：小于 1KB 的小响应（登录/判题 JSON）不压缩，只压大 JS/CSS。
 app.add_middleware(GZipExceptSSE, minimum_size=1024)
+
+
+@app.on_event("startup")
+def _startup_feishu_events() -> None:
+    """启动飞书长连接订阅线程（IP-05 群内 @机器人提需闭环）。
+
+    未配置 FEISHU_APP_ID/SECRET 时 ensure_running() 内部静默跳过；
+    任何异常吞掉，不影响主服务启动。
+    """
+    try:
+        from app.feishu import events as feishu_events
+        feishu_events.ensure_running()
+    except Exception:
+        pass
 
 
 @app.get("/api/health")
@@ -171,7 +187,7 @@ def submission_stats() -> SubmissionStatsSummary:
 
 
 @app.post("/api/submissions", response_model=SubmissionResult)
-def submit(payload: SubmissionRequest) -> SubmissionResult:
+def submit(payload: SubmissionRequest, request: Request) -> SubmissionResult:
     if payload.language != "cpp":
         raise HTTPException(status_code=400, detail="Only cpp is supported in the MVP judge.")
 
@@ -180,7 +196,86 @@ def submit(payload: SubmissionRequest) -> SubmissionResult:
         raise HTTPException(status_code=404, detail="Problem not found.")
 
     result = judge.judge(problem, payload.source_code)
-    return submission_store.save(payload.source_code, result)
+    saved = submission_store.save(payload.source_code, result)
+    _sync_learning_record(get_current_username(request), problem, saved)
+    _notify_accepted_card(problem, result)
+    return saved
+
+
+def _notify_accepted_card(problem: Problem | None, result: SubmissionResult) -> None:
+    """判题 Accepted 时向飞书教研群/开发 open_id 推「判题结果」卡片（IP-02）。
+
+    未配置/失败静默（writer 串行 + 记日志），不阻塞判题响应。
+    """
+    if result.status != "Accepted":
+        return
+    try:
+        from app.feishu.im import notify_accepted
+        run_time_ms = max(
+            (c.run_time_ms for c in result.cases if c.run_time_ms is not None),
+            default=None,
+        )
+        notify_accepted(problem.title if problem else result.problem_id, run_time_ms)
+    except Exception:
+        pass
+
+
+def _sync_learning_record(username: str, problem: Problem | None, saved: SubmissionRecord) -> None:
+    """把一次判题提交异步写入飞书学习记录表（融合面③ IP-07）。
+
+    未配置 / 失败静默（writer 串行 + 记日志），不阻塞判题响应。
+    """
+    try:
+        from app.feishu import bitable as _feishu_bitable
+        from app.feishu import writer as _feishu_writer
+        if not _feishu_bitable.client.enabled:
+            return
+        status = saved.status if saved.status in ("Accepted", "Wrong Answer") else "其他"
+        run_time_ms = max(
+            (c.run_time_ms for c in saved.result.cases if c.run_time_ms is not None),
+            default=None,
+        )
+        record = {
+            "student": username,
+            "problem_id": saved.problem_id,
+            "problem": problem.title if problem else saved.problem_id,
+            "result": status,
+            "run_time_ms": run_time_ms,
+            "submitted_at": saved.submitted_at,
+        }
+        _feishu_writer.enqueue(_feishu_bitable.append_learning_records, [record])
+    except Exception:
+        pass
+
+
+@app.post("/api/feishu/sync-learning")
+def feishu_sync_learning(request: Request, limit: int = Query(default=50, ge=1, le=200)) -> dict:
+    """把最近提交批量写入飞书学习记录表（供 /stats 手动同步 / 初始化）。"""
+    try:
+        from app.feishu import bitable
+        records: list[dict] = []
+        for rec in submission_store.list(limit=limit):
+            problem = get_problem(rec.problem_id)
+            status = rec.status if rec.status in ("Accepted", "Wrong Answer") else "其他"
+            run_time_ms = max(
+                (c.run_time_ms for c in rec.result.cases if c.run_time_ms is not None),
+                default=None,
+            )
+            records.append({
+                "student": get_current_username(request),
+                "problem_id": rec.problem_id,
+                "problem": problem.title if problem else rec.problem_id,
+                "result": status,
+                "run_time_ms": run_time_ms,
+                "submitted_at": rec.submitted_at,
+            })
+        if not records:
+            return {"ok": False, "reason": "no_submissions"}
+        return bitable.append_learning_records(records)
+    except PermissionError as exc:
+        return {"ok": False, "reason": f"permission: {exc}"}
+    except Exception as exc:
+        return {"ok": False, "reason": f"error: {exc}"}
 
 
 # ---------- Agent 网关 ----------
@@ -280,7 +375,51 @@ def agent_run_record(request: Request, payload: RunRecordRequest) -> dict:
         mode=payload.mode,
         title=payload.title,
         status=payload.status,
+        stage=payload.stage,
+        session_id=payload.session_id,
     )
+
+
+@app.get("/api/agent/runs/resume")
+def agent_run_resume(request: Request, hex_id: str) -> dict:
+    """恢复一条历史生成：按 hex 查 session_id，拉 serve 会话历史消息转成事件数组。
+
+    前端点历史话题里"进行中"的记录时调用：用返回的事件重放重建 runState，
+    再重新订阅 /api/agent/events 接续实时事件。
+    """
+    return agent_manager.resume_run(get_current_username(request), hex_id=hex_id)
+
+
+@app.post("/api/agent/runs/stage")
+def agent_run_stage(request: Request, payload: RunStageRequest) -> dict:
+    """前端逐格上报六步状态（追问中/生成中/渲染中/待审/完成）→ 同步飞书生产任务表。"""
+    return agent_manager.update_run_stage(
+        get_current_username(request),
+        hex_id=payload.hex_id,
+        stage=payload.stage,
+    )
+
+
+@app.get("/api/agent/feishu/tasks")
+def agent_feishu_tasks(request: Request) -> dict:
+    """读取飞书生产任务表（/generate 看板数据源）。未配置时回落本地 runs。"""
+    return agent_manager.list_feishu_tasks(get_current_username(request))
+
+
+@app.post("/api/agent/feishu/requirements")
+def agent_feishu_requirement(request: Request, payload: RequirementRequest) -> dict:
+    """妙搭教研提需（IP-04）：写一条「待生产」生产任务到飞书生产任务表。"""
+    try:
+        from app.feishu import bitable as _feishu_bitable
+        result = _feishu_bitable.add_requirement(
+            title=payload.title, mode=payload.mode, detail=payload.detail,
+            username=get_current_username(request), hex_id=payload.hex_id,
+        )
+    except Exception as exc:
+        return {"ok": False, "reason": f"error: {exc}"}
+    if not result.get("ok"):
+        return {"ok": False, "reason": result.get("reason", "error")}
+    return {"ok": True, "hex_id": result["hex_id"], "record_id": result.get("record_id")}
 
 
 @app.get("/api/agent/file")

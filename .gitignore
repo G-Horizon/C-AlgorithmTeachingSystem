@@ -65,7 +65,15 @@ oj/judge/judge.yaml
 # Agent 生成的视频产物：渲染 media 与 __pycache__ 不提交（spec .ts / 场景 .py / 文档 .md 仍提交）
 frontend/src/agent-output/**/media/
 frontend/src/agent-output/**/__pycache__/
+frontend/src/agent-output/**/videos/
+frontend/src/agent-output/**/texts/
+frontend/src/agent-output/**/frames/
+frontend/src/agent-output/**/render*.log
 
 # 根目录临时演示视频（非正式课时内容，体积大不提交）
 /视频生成skill演示视频.mp4
+
+# Manim 渲染成片目录：体积大（GB 级，git status 全量扫描会卡死）不入库；
+# 场景源码在 manim/scenes/ 已入库可重现，线上产物由部署站点提供直达链接
+media/
 

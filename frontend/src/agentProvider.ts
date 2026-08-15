@@ -9,7 +9,7 @@ export const PROVIDER_STORAGE_KEY = "agent.provider.settings";
 
 export type SavedProvider = { apiKey?: string; baseUrl?: string; model?: string };
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+import { API_BASE_URL } from "./apiConfig";
 
 /** 读取本机保存的模型设置（无则空对象）。 */
 export function loadSavedProvider(): SavedProvider {

@@ -5152,6 +5152,21 @@ h1 {
   color: #be185d;
   background: #fce7f3;
 }
+.generate-topic-stage {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: #0369a1;
+  background: #e0f2fe;
+}
+.generate-topic-stage:not(:first-child) {
+  margin-left: 2px;
+}
+[data-theme="dark"] .generate-topic-stage {
+  color: #7dd3fc;
+  background: #0c4a6e;
+}
 .generate-topic-time {
   font-size: 11px;
   color: #94a3b8;

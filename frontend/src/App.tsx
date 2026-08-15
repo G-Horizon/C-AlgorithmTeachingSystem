@@ -2293,6 +2293,27 @@ function StatsDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshIndex, setRefreshIndex] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
+
+  /** 把最近提交同步到飞书多维表格「学习记录」表（融合面③ IP-07，未配置时后端降级返回）。 */
+  async function syncToFeishu() {
+    setSyncing(true);
+    setSyncMsg(null);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/feishu/sync-learning`, { method: "POST" });
+      const payload = (await response.json()) as { ok?: boolean; created?: number; reason?: string };
+      if (payload.ok) {
+        setSyncMsg(`已同步 ${payload.created ?? 0} 条到飞书学习记录表`);
+      } else {
+        setSyncMsg(`未同步：${payload.reason ?? "后端未配置飞书"}（需开通 bitable:app 权限）`);
+      }
+    } catch {
+      setSyncMsg("同步失败：无法连接后端");
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -2397,7 +2418,22 @@ function StatsDashboard() {
           <RefreshCw size={16} />
           刷新
         </button>
+        <button
+          type="button"
+          className="inline-link dashboard-refresh"
+          onClick={syncToFeishu}
+          disabled={syncing}
+          title="把最近提交写入飞书多维表格「学习记录」表（融合面③，需开通 bitable:app 权限）"
+        >
+          <Send size={16} />
+          {syncing ? "同步中" : "同步到飞书"}
+        </button>
       </section>
+      {syncMsg && (
+        <div className="stats-error" style={{ marginTop: 8 }}>
+          {syncMsg}
+        </div>
+      )}
 
       {loading && !stats && (
         <div className="stats-state">

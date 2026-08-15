@@ -5,8 +5,7 @@ import SpecRenderer from "./SpecRenderer";
 import { validateSpec, type ValidationIssue } from "./specValidation";
 import type { InteractionSpec } from "./interactionSpec";
 import { MarkdownText } from "./MarkdownText";
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+import { API_BASE_URL } from "./apiConfig";
 
 /** 动态加载 agent-output/ 下产物 spec 模块（含 <hex>/ 子目录）。glob 是构建/首载时的快照，
  *  运行时新生成的产物不在里面，故产物列表以实时后端列表为主、glob 兜底。 */

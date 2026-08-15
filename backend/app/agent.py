@@ -19,6 +19,8 @@ import secrets
 import shutil
 import socket
 import subprocess
+import sys
+import threading
 import time
 from pathlib import Path
 
@@ -33,6 +35,8 @@ OPENCODE_CONFIG_PATH = PROJECT_ROOT / "opencode.json"
 AGENT_RUN_LOG_DIR = PROJECT_ROOT / "backend" / "agent-runs"
 OPENCODE_DATA_ROOT = PROJECT_ROOT / "backend" / ".opencode-data"
 PORTS_PATH = PROJECT_ROOT / "backend" / ".opencode-ports.json"
+# 卡片/表格里的产物直达链接需要公网绝对 URL（开发 127.0.0.1 与固定域名不同）
+APP_PUBLIC_BASE_URL = os.getenv("APP_PUBLIC_BASE_URL", "https://site.zhjnotfound.top")
 
 DEFAULT_MODEL = os.getenv("OPENCODE_DEFAULT_MODEL", "anthropic/claude-sonnet-4-5")
 
@@ -57,10 +61,105 @@ def _resolve_go_key() -> str:
         or os.getenv("ANTHROPIC_API_KEY", "")
     )
 
+
+# ---- IPv4-only CONNECT 代理（绕开 Cloudflare IPv6 出站挂死）----
+# 本机网络到 opencode.ai 的 AAAA 段（2606:4700:78::...）丢包 ~66%，Bun（serve 运行时）
+# 解析出 IPv6 地址后 TCP 能握手但 TLS/HTTP 层永远卡住，模型请求挂起（升级 opencode、
+# 换 key / 换 model 均无效——请求根本没离开 serve 的出站）。
+# 修复：给 serve 配本地 CONNECT 代理（backend/ipv4_connect_proxy.py），serve 的 fetch
+# 尊重 HTTPS_PROXY 环境变量，代理把目标域名强制解析为 IPv4（172.65.90.20-23 实测通）
+# 再建连，TLS 端到端不受影响。serve spawn 时自动保证代理存活。
+IPV4_PROXY_PORT = 24444
+IPV4_PROXY_URL = f"http://127.0.0.1:{IPV4_PROXY_PORT}"
+IPV4_PROXY_SCRIPT = PROJECT_ROOT / "backend" / "ipv4_connect_proxy.py"
+_proxy_process: subprocess.Popen | None = None
+_proxy_lock = threading.Lock()
+
+
+def _proxy_alive() -> bool:
+    """探测本地 IPv4 代理是否可连（TCP 握手即可，10ms 超时）。"""
+    try:
+        with socket.create_connection(("127.0.0.1", IPV4_PROXY_PORT), timeout=0.1):
+            return True
+    except Exception:
+        return False
+
+
+def _ensure_ipv4_proxy() -> None:
+    """确保 IPv4-only 代理进程在跑；不在则 spawn。serve spawn 前调用。"""
+    global _proxy_process
+    with _proxy_lock:
+        if _proxy_alive():
+            return
+        if _proxy_process is not None and _proxy_process.poll() is None:
+            _proxy_process.terminate()
+        log_handle = open(SERVE_LOG_PATH, "a", encoding="utf-8")
+        _proxy_process = subprocess.Popen(
+            [sys.executable, str(IPV4_PROXY_SCRIPT)],
+            cwd=str(PROJECT_ROOT),
+            stdout=log_handle,
+            stderr=subprocess.STDOUT,
+        )
+
+
+# 宿主环境注入的、会干扰 opencode provider 出站的变量前缀（Claude Code / 代理管理器）。
+# 典型：ANTHROPIC_BASE_URL=http://127.0.0.1:15721 会把 anthropic provider 的请求
+# 劫持到本地 Console Go 代理（返回 403 / 挂起）；ANTHROPIC_DEFAULT_*_MODEL* 会改写模型。
+# serve 必须只信任 opencode.json 里的显式 baseURL + 本函数注入的 key。
+_HOST_ENV_NOISE_PREFIXES = (
+    "ANTHROPIC_",
+    "OPENAI_",
+    "OPENAI_API_",
+    "AZURE_OPENAI_",
+    "GEMINI_",
+)
+
+
+def _build_serve_env() -> dict:
+    """构建 serve 子进程环境：清掉宿主 ANTHROPIC_*/OPENAI_* 噪声变量，
+    强制 HTTPS 出站走本地 IPv4-only 代理（绕开 Cloudflare IPv6 挂死），本地请求豁免。"""
+    env = dict(os.environ)
+    for key in list(env):
+        if key.startswith(_HOST_ENV_NOISE_PREFIXES):
+            del env[key]
+    env["HTTPS_PROXY"] = IPV4_PROXY_URL
+    env["HTTP_PROXY"] = IPV4_PROXY_URL
+    env["NO_PROXY"] = "127.0.0.1,localhost,::1"
+    return env
+
 _AUTH_USERNAME = "opencode"
 
 # 消息 ID → role 映射（用于日志里区分 user 回显与 assistant 输出）
 _LOG_ROLES: dict[str, str] = {}
+
+
+def _sync_feishu_task(hex_id: str, mode: str, title: str, stage: str, username: str,
+                      scene_name: str | None = None, output_url: str | None = None) -> None:
+    """尽力同步一条生成任务到飞书生产任务表（融合面① IP-03）。
+
+    未配置 / 无权限 / 网络失败一律静默（writer 串行 + 失败记日志），不阻塞、不抛到上层。
+    lazy import 避免与 feishu.writer 的 app.agent 引用形成循环导入。
+    """
+    try:
+        from app.feishu import bitable as _feishu_bitable
+        from app.feishu import writer as _feishu_writer
+        if not _feishu_bitable.client.enabled:
+            return
+        _feishu_writer.enqueue(
+            _feishu_bitable.sync_task, hex_id, mode, title, stage, username,
+            scene_name=scene_name, output_url=output_url,
+        )
+    except Exception:
+        pass
+
+
+def _stage_for_status(status: str) -> str:
+    """粗粒度状态 → 表格单选状态（前端六步逐格时用 update_run_stage 覆盖）。"""
+    return {
+        "generating": "生成中",
+        "done": "待审",
+        "error": "生成中",
+    }.get(status, "生成中")
 
 
 def _safe_username(username: str) -> str:
@@ -250,6 +349,34 @@ class AgentManager:
         self._ready = False
         # 最近一次 spawn 时注入的 go key（用于检测 key 变化需重启 serve；与 opencode.json 的占位区分）。
         self._launched_go_key: str = ""
+        # 会话 → hex 映射：前端断线后后台监听 serve 事件，靠它把完成状态回写飞书。
+        self._session_hex: dict[str, str] = {}
+        # 会话 → 阶段标记（群聊追问链路）："elicit" = 追问轮（idle 是"问完在等回答"），
+        # "generate" = 正式生成（idle 是"完成"）。默认 generate，前端面板行为不变。
+        self._session_phase: dict[str, str] = {}
+        # 追问轮 assistant 文本累积：session_id -> 本轮已收到的可见文本（idle 时交给 hook 解析问题）。
+        self._elicit_text: dict[str, str] = {}
+        # 追问轮文本按 partID 键控累积（updated=全量快照覆盖、delta=增量追加；同一 part 去重）。
+        self._elicit_parts: dict[str, dict[str, str]] = {}
+        # partID -> part type：delta 事件不携带 part type，靠 updated 事件先登记再反查。
+        self._part_types: dict[str, str] = {}
+        # 追问轮 idle 回调（由 feishu.events 注册）：(session_id, round_text, error) -> None。
+        # agent.py 不 import events（避免循环依赖），只暴露注册口。
+        self._elicit_idle_hook = None
+        # 设计决策门（群聊链路增强）：该会话的正式生成 prompt 带了 design-gate 契约
+        # （design-doc 后 AI 输出〔design-review〕并停下等确认）。generate idle 时若为
+        # True 且末条文本含 〔design-review〕 → 判定为"设计决策门"（非完成），转交给
+        # _design_gate_idle_hook（events 层发决策卡），等用户确认后再继续。
+        self._design_gate_pending: dict[str, bool] = {}
+        self._design_gate_idle_hook = None
+        # 每步完成状态缓存：hex_id -> step -> {"summary": str, "done": bool}，进度卡片展示 ✓ 链用。
+        self._hex_steps: dict[str, dict[str, dict]] = {}
+        self._steps_lock = threading.Lock()
+        # runs.json 读写锁：前端上报（record_run/update_run_stage）与后台监听线程并发写时防丢写。
+        self._runs_lock = threading.Lock()
+        # 后台事件监听线程只启动一次（daemon，随进程退出）。
+        self._watcher_started = False
+        self._watcher_lock = threading.Lock()
 
     def _load_or_create_password(self) -> str:
         """serve 密码按用户持久化到 backend/.opencode-<user>.password。"""
@@ -353,9 +480,11 @@ class AgentManager:
     def _spawn(self) -> None:
         if self._process is not None and self._process.poll() is None:
             return  # 已在运行
+        # 先保证 IPv4 出站代理在跑（serve 的网络栈靠它绕开 Cloudflare IPv6 挂死）。
+        _ensure_ipv4_proxy()
         binary = _resolve_opencode_binary()
         log_handle = open(SERVE_LOG_PATH, "a", encoding="utf-8")
-        env = dict(os.environ)
+        env = _build_serve_env()
         env["OPENCODE_SERVER_PASSWORD"] = self.password
         # opencode.json 里 options.apiKey 是 {env:OPENCODE_GO_KEY} 占位，
         # 启动时把本机 key（.env.local）注入 serve 环境，让它能解析出真实凭据。
@@ -500,9 +629,18 @@ class AgentManager:
             auth_resp.raise_for_status()
         return {"ok": True, "model": resolved_model, "baseUrlConfigured": bool(resolved_url), "username": self.username}
 
+    def set_elicit_idle_hook(self, hook) -> None:
+        """注册追问轮 idle 回调（feishu.events 调用，幂等覆盖）。"""
+        self._elicit_idle_hook = hook
+
+    def set_design_gate_idle_hook(self, hook) -> None:
+        """注册设计决策门 idle 回调（feishu.events 调用，幂等覆盖）。"""
+        self._design_gate_idle_hook = hook
+
     # ---------- 生成会话 ----------
 
-    def start_generation(self, prompt: str, directory: str | None = None, hex_id: str | None = None) -> dict:
+    def start_generation(self, prompt: str, directory: str | None = None, hex_id: str | None = None,
+                         phase: str = "generate", gate: bool = False) -> dict:
         """创建该用户的 opencode 会话并以异步方式发送 prompt，立即返回会话 ID。
 
         隔离策略（两层）：
@@ -512,6 +650,9 @@ class AgentManager:
         list_outputs 校验产物路径（只认该用户 hex 目录内）。
         """
         self.ensure_ready()
+        # 后台 watcher 必须在会话创建前订阅 serve /event，否则会话在 watcher 连上之前
+        # 就 idle 时会错过终结事件（快速会话尤其明显）。watcher 只启动一次，幂等。
+        self._ensure_background_watcher()
         # hex 目录名用"前 8 位时间戳 + 后 8 位随机"，保证 list_outputs 的 hex 倒序 = 新生成优先
         # （与前端 generateHexId 一致；纯随机 hex 无时序，排序会乱）
         hexid = hex_id or (f"{int(time.time() * 1000):08x}" + secrets.token_hex(4))
@@ -532,6 +673,15 @@ class AgentManager:
         if not session_id:
             raise HTTPException(status_code=502, detail="opencode 创建会话失败。")
         _log_run(self.username, session_id, f"会话创建 hex={hexid} prompt开头={prompt[:120]!r}")
+        # 会话创建即记录归属（prompt_async 之前）：后台监听靠它把完成状态回写 runs + 飞书。
+        # 不能等到 prompt 提交后再记——快速会话可能在提交后瞬间 idle，映射未就位会漏。
+        self._session_hex[session_id] = hexid
+        # 阶段标记：elicit = 追问轮（群聊问答链路），generate = 正式生成（默认）。
+        self._session_phase[session_id] = phase
+        # 设计决策门：gate=True 表示该 prompt 带 design-gate 契约（design-doc 后
+        # 〔design-review〕停下等确认），generate idle 时由 _mark_session_terminal 拦截。
+        if gate:
+            self._design_gate_pending[session_id] = True
         body = {"parts": [{"type": "text", "text": prompt}]}
         prompt_resp = httpx.post(
             f"{self.base_url}/session/{session_id}/prompt_async",
@@ -549,13 +699,24 @@ class AgentManager:
             "output_dir": f"frontend/src/agent-output/{self.username}/{hexid}",
         }
 
-    def send_message(self, session_id: str, text: str) -> dict:
+    def send_message(self, session_id: str, text: str, phase: str | None = None,
+                     gate: bool = False) -> dict:
         """向已有会话追加一条用户消息（追问轮次复用同一会话）。
 
         教研提需的 brainstorm 追问：每轮 = 一次 prompt_async（问一个问题等老师回答），
         SSE 事件流（/api/agent/events）保持同一连接跨轮透传，不重建会话。
+        phase 非 None 时更新会话阶段标记：切 "elicit" 清空上一轮文本累积（新一轮从零收），
+        切 "generate" 表示追问收敛、后续 idle 恢复"生成完成"语义。
+        gate=True 表示该消息带设计决策门契约（等待用户确认的正式生成 prompt）。
         """
         self.ensure_ready()
+        if phase is not None:
+            self._session_phase[session_id] = phase
+            if phase == "elicit":
+                self._elicit_text[session_id] = ""
+                self._elicit_parts[session_id] = {}
+        if gate:
+            self._design_gate_pending[session_id] = True
         body = {"parts": [{"type": "text", "text": text}]}
         resp = httpx.post(
             f"{self.base_url}/session/{session_id}/prompt_async",
@@ -643,6 +804,360 @@ class AgentManager:
         elif etype == "session.idle":
             _log_run(self.username, session_id, "session.idle（生成结束）")
 
+    # ---------- 后台事件监听（前端断线兜底） ----------
+    # 前端关网页后，events_stream 的 StreamingResponse 会被取消，serve 事件没人消费，
+    # 六步状态上报停住 → 飞书表格永远停在"生成中"。这里由后端独立拉一条 serve /event
+    # 连接（daemon 线程，随进程退出），在会话终态（idle/error）时自动回写 runs + 飞书。
+
+    def _ensure_background_watcher(self) -> None:
+        if self._watcher_started:
+            return
+        with self._watcher_lock:
+            if self._watcher_started:
+                return
+            self._watcher_started = True
+            thread = threading.Thread(
+                target=self._watch_serve_events_loop,
+                daemon=True,
+                name=f"oc-watch-{self.username}",
+            )
+            thread.start()
+
+    def _watch_serve_events_loop(self) -> None:
+        """独立订阅 serve /event，断线自动重连；会话 idle/error 时回写状态。"""
+        while True:
+            try:
+                if not self._is_healthy():
+                    time.sleep(3)
+                    continue
+                with httpx.stream(
+                    "GET", f"{self.base_url}/event", auth=self._auth(), timeout=None, trust_env=False
+                ) as resp:
+                    buf = b""
+                    for chunk in resp.iter_bytes():
+                        buf += chunk
+                        while b"\n\n" in buf:
+                            frame, buf = buf.split(b"\n\n", 1)
+                            line = frame.split(b"\n")[0].strip()
+                            if line.startswith(b"data: "):
+                                self._on_background_event(line[6:])
+            except Exception as exc:
+                _log_run(self.username, None, f"后台监听断线重连: {type(exc).__name__}: {str(exc)[:120]}")
+                time.sleep(3)
+
+    def _on_background_event(self, raw: bytes) -> None:
+        try:
+            event = json.loads(raw.decode("utf-8", errors="replace"))
+        except Exception:
+            return
+        etype = event.get("type", "")
+        props = event.get("properties", {}) or {}
+        sid = props.get("sessionID") or props.get("session_id")
+        if not sid:
+            return
+        if etype == "session.idle":
+            self._mark_session_terminal(sid, error=False)
+        elif etype == "session.error":
+            self._mark_session_terminal(sid, error=True)
+        elif etype == "message.updated":
+            info = props.get("info", {}) or {}
+            mid, role = info.get("id"), info.get("role")
+            if mid and role:
+                _LOG_ROLES[mid] = role  # 与前端 SSE 路径共用角色表，识别 assistant 文本
+        elif etype == "message.part.updated":
+            part = props.get("part", {}) or {}
+            ptype = part.get("type")
+            pid = str(part.get("id") or "")
+            if pid and ptype:
+                self._part_types[pid] = ptype
+            if ptype == "text" and part.get("text"):
+                if _LOG_ROLES.get(part.get("messageID")) == "assistant":
+                    # 追问轮文本累积：idle 时整轮交给 elicit 钩子解析问题。
+                    # updated 是累计全量快照 → 同 partID 覆盖（追加会重复计数）。
+                    if self._session_phase.get(sid) == "elicit":
+                        parts = self._elicit_parts.setdefault(sid, {})
+                        parts[pid or part["text"]] = part["text"]
+                        self._elicit_text[sid] = "".join(parts.values())
+                    self._check_stage_mark(sid, part["text"])
+            elif ptype == "tool" and part.get("tool") == "todowrite":
+                # 兜底：模型可能不打 〔stepkey✓〕 标记（长视频任务实测会丢契约），
+                # 从 todowrite 的结构化 todo 状态推断步骤完成（每个 todo 变 completed 推一张）。
+                self._check_todo_progress(sid, part)
+        elif etype == "message.part.delta":
+            # 文本流式增量（opencode 1.18：正文靠 delta 流，updated 可能不带 text）。
+            # delta 不带 part type：优先查 _part_types，落空用 field=="text" 判定。
+            if props.get("field") == "text" or self._part_types.get(str(props.get("partID") or "")) == "text":
+                pid = str(props.get("partID") or "")
+                delta = str(props.get("delta") or "")
+                if pid and delta and self._session_phase.get(sid) == "elicit":
+                    parts = self._elicit_parts.setdefault(sid, {})
+                    parts[pid] = parts.get(pid, "") + delta
+                    self._elicit_text[sid] = "".join(parts.values())
+
+    # 步骤序列（进度卡片 ✓ 链按此顺序显示；solve/elicit 模式各自序列在 im.MODE_STEPS）
+    _STEP_SEQUENCE = ("elicit", "design-doc", "skeleton-match", "produce", "render", "verify")
+
+    @staticmethod
+    def _mode_step_sequence(mode: str) -> tuple[str, ...]:
+        """按模式返回步骤序列（与 im.MODE_STEPS 对齐），未知模式回落 video 序列。"""
+        try:
+            from app.feishu.im import MODE_STEPS
+            return MODE_STEPS.get(mode, ()) or AgentManager._STEP_SEQUENCE
+        except Exception:
+            return AgentManager._STEP_SEQUENCE
+
+    def _steps_done_list(self, hex_id: str, mode: str = "") -> list[str]:
+        """按步骤序列顺序返回已完成步骤 key 列表（进度卡片 ✓ 链）。"""
+        seq = self._mode_step_sequence(mode)
+        with self._steps_lock:
+            cache = self._hex_steps.get(hex_id, {})
+            return [k for k in seq if cache.get(k, {}).get("done")]
+
+    def _check_stage_mark(self, session_id: str, text: str) -> None:
+        """解析 assistant 文本里的阶段标记 → 更新步骤缓存 + 推送飞书进度卡片（IP-05）。
+
+        同时处理开始标记〔key〕与完成标记〔key✓〕：
+        - 开始标记：记录该步摘要（标记后文本，契约要求 1~3 句公开摘要），不推卡片；
+        - 完成标记：置 done + 带步骤链/摘要推送进度卡片。
+        幂等由 im 层 (receive_id, hex_id, step) 去重保证。SSE/事件流路径只入队 writer。
+        """
+        if "〔" not in text:
+            return
+        # 显式排除非步骤标记：〔design-review〕是设计决策门的暂停标记（带内容、不带 ✓），
+        # 不是步骤完成/开始标记，混进 cache 会污染 ✓ 链。
+        marks = [
+            m for m in re.finditer(r"〔([a-z][a-z-]*)(✓)?〕", text)
+            if m.group(1) != "design-review"
+        ]
+        if not marks:
+            return
+        hex_id = self._session_hex.get(session_id)
+        if not hex_id:
+            return
+        runs = self._load_runs()
+        existing = next((r for r in runs if r.get("hex_id") == hex_id), None)
+        if not existing:
+            return
+        mode = existing.get("mode", "")
+        with self._steps_lock:
+            cache = self._hex_steps.setdefault(hex_id, {})
+            # 1) 开始标记〔key〕：记录该步摘要（标记后文本；流式 part 可能为空则保留已有）
+            for m in marks:
+                key = m.group(1)
+                if not key or m.group(2):
+                    continue
+                after = text[m.end():].strip()[:40]
+                if after:
+                    cache.setdefault(key, {"summary": "", "done": False})["summary"] = after
+            # 2) 完成标记〔key✓〕：置 done + 推送（摘要取缓存，流式最后一个完成标记）
+            done_step, done_entry = None, None
+            for m in marks:
+                key, mark_done = m.group(1), bool(m.group(2))
+                if not key:
+                    continue
+                if mark_done:
+                    entry = cache.setdefault(key, {"summary": "", "done": False})
+                    entry["done"] = True
+                    after = text[m.end():].strip()[:40]
+                    if after:
+                        entry["summary"] = after
+                    done_step, done_entry = key, entry
+            if done_step is None:
+                return
+            steps_done = self._steps_done_list(hex_id, mode)
+        recv = existing.get("receiver")
+        receiver = tuple(recv) if isinstance(recv, list) and len(recv) == 2 else None
+        try:
+            from app.feishu import writer as _feishu_writer
+            from app.feishu.im import notify_progress
+            _feishu_writer.enqueue(
+                notify_progress, hex_id, existing.get("mode", ""),
+                done_step, existing.get("title", "") or "", receiver,
+                steps_done, done_entry.get("summary", ""),
+            )
+        except Exception:
+            pass
+
+    # todo 标题 → 步骤 key 的匹配线索（与 im.MODE_STEPS 的 video 序列一致）
+    _TODO_STEP_HINTS = {
+        "elicit": ("elicit", "需求", "追问", "细化"),
+        "design-doc": ("design-doc", "设计文档", "设计"),
+        "skeleton-match": ("skeleton-match", "骨架", "匹配"),
+        "produce": ("produce", "场景", "生产", "代码"),
+        "render": ("render", "渲染"),
+        "verify": ("verify", "自验", "审查", "验证"),
+    }
+
+    def _check_todo_progress(self, session_id: str, part: dict) -> None:
+        """兜底进度：todowrite 事件里 completed 的 todo → 按标题匹配步骤 key → 推送进度卡片。
+
+        与 _check_stage_mark 相同的推送契约（receiver 从 runs 读、writer 入队、im 幂等）；
+        同一 (receive_id, hex_id, step) 只推一次，与标记路径互不冲突。
+        """
+        try:
+            state = part.get("state")
+            if isinstance(state, str):
+                state = json.loads(state)
+            todos = (state or {}).get("todos") or []
+            completed = [t for t in todos if isinstance(t, dict) and t.get("status") == "completed"]
+            if not completed:
+                return
+            hex_id = self._session_hex.get(session_id)
+            if not hex_id:
+                return
+            runs = self._load_runs()
+            existing = next((r for r in runs if r.get("hex_id") == hex_id), None)
+            if not existing:
+                return
+            recv = existing.get("receiver")
+            receiver = tuple(recv) if isinstance(recv, list) and len(recv) == 2 else None
+            from app.feishu import writer as _feishu_writer
+            from app.feishu.im import notify_progress
+            mode = existing.get("mode", "")
+            for todo in completed:
+                text = str(todo.get("content", ""))
+                low = text.lower()
+                step = next((k for k, hints in self._TODO_STEP_HINTS.items()
+                             if k in low or any(h in low for h in hints)), None)
+                if not step:
+                    continue
+                # 更新步骤缓存（✓ 链用），摘要取 todo 标题
+                with self._steps_lock:
+                    cache = self._hex_steps.setdefault(hex_id, {})
+                    entry = cache.setdefault(step, {"summary": "", "done": False})
+                    entry["done"] = True
+                    entry["summary"] = text[:30]
+                    steps_done = self._steps_done_list(hex_id, mode)
+                _feishu_writer.enqueue(
+                    notify_progress, hex_id, mode, step, text[:30], receiver,
+                    steps_done, entry.get("summary", ""),
+                )
+        except Exception:
+            pass
+
+    def _fetch_last_assistant_text(self, session_id: str) -> str:
+        """从 serve 消息 API 拉最后一条 assistant 消息的可见文本（elicit idle 竞态兜底）。
+
+        SSE 事件时序不保证 idle 前收到最终文本快照，以 serve 端持久化的消息为准。
+        """
+        try:
+            resp = httpx.get(
+                f"{self.base_url}/session/{session_id}/message",
+                auth=self._auth(),
+                params={"limit": 10},
+                timeout=10,
+                trust_env=False,
+            )
+            resp.raise_for_status()
+            for msg in reversed(resp.json() or []):
+                # serve 消息结构是 {"info": {...}, "parts": [...]}，角色在 info.role
+                role = (msg.get("info") or {}).get("role") or msg.get("role")
+                if role != "assistant":
+                    continue
+                return "".join(
+                    str(p.get("text", "")) for p in (msg.get("parts") or [])
+                    if p.get("type") == "text"
+                )
+        except Exception:
+            pass
+        return ""
+
+    def _mark_session_terminal(self, session_id: str, error: bool) -> None:
+        """会话终结（idle/error）→ 若该 hex 仍在进行中，则回写 done/error + 飞书。
+
+        幂等：runs 里 status 已是 done/error 则跳过（避免覆盖前端刚上报的终态）。
+        阶段语义：
+        - elicit 追问轮（群聊问答链路）：idle = "本轮问完在等回答" → 把整轮文本交给
+          events 层 hook 解析问题发卡片，**不标 done**（后续还有生成轮）。
+        - generate 正式生成：idle = 全部完成 → 回写 done + 完成卡片。
+        旧链路（无 phase 标记）回落 mode == "elicit" 判断：前端面板行为不变。
+        """
+        hex_id = self._session_hex.get(session_id)
+        if not hex_id:
+            return
+        phase = self._session_phase.get(session_id, "")
+        if error:
+            # 追问轮失败：通知 events 层清理 pending（发中断卡片）
+            hook = self._elicit_idle_hook
+            if phase == "elicit" and hook:
+                try:
+                    hook(session_id, "", True)
+                except Exception:
+                    pass
+        elif phase == "elicit":
+            # 追问轮 idle：把本轮累积文本交给 hook，由 events 层解析问题/发卡片
+            round_text = self._elicit_text.pop(session_id, "")
+            self._elicit_parts.pop(session_id, None)
+            if not round_text.strip():
+                # SSE 竞态兜底：updated/delta 都没攒到（idle 先于最终文本事件），
+                # 直接从 serve 消息 API 拉最后一条 assistant 文本（权威终态）。
+                round_text = self._fetch_last_assistant_text(session_id)
+            hook = self._elicit_idle_hook
+            if hook:
+                try:
+                    hook(session_id, round_text, False)
+                except Exception:
+                    pass
+            return  # 追问轮结束 ≠ 整轮完成，不回写 done
+        if phase == "generate" and self._design_gate_pending.get(session_id):
+            # 设计决策门：正式生成 prompt 带 gate 契约（design-doc 后 AI 输出
+            # 〔design-review〕决策摘要并停下等确认）。idle 时末条文本含标记 →
+            # 一次性转交 hook 发决策卡（等用户确认后继续），不标 done。
+            last_text = self._fetch_last_assistant_text(session_id)
+            if "〔design-review〕" in last_text:
+                self._design_gate_pending.pop(session_id, None)  # 防 idle 重放重复发卡
+                hook = self._design_gate_idle_hook
+                if hook:
+                    try:
+                        hook(session_id, last_text)
+                    except Exception:
+                        pass
+                return
+            # 契约未守（AI 没输出标记）：回落正常完成回写，不留死锁
+        with self._runs_lock:
+            runs = self._load_runs()
+            existing = next((r for r in runs if r.get("hex_id") == hex_id), None)
+            if not existing:
+                return
+            mode = existing.get("mode", "")
+            if mode == "elicit" and not error:
+                return  # 追问模式一轮结束 ≠ 整轮完成（无 phase 标记的旧链路兜底）
+            if existing.get("status") in ("done", "error"):
+                return  # 已终结，避免重复回写
+            status = "error" if error else "done"
+            existing["status"] = status
+            if not error:
+                existing["stage"] = "待审"
+            self._save_runs(runs)
+            run_mode, run_title = existing.get("mode", ""), existing.get("title", "")
+            _log_run(self.username, session_id, f"后台监听: 会话 {status} → 回写 stage")
+        # 终态：清理会话级缓存（顺带修复 _session_hex 长期会话泄漏）
+        self._session_hex.pop(session_id, None)
+        self._session_phase.pop(session_id, None)
+        self._elicit_text.pop(session_id, None)
+        self._elicit_parts.pop(session_id, None)
+        self._design_gate_pending.pop(session_id, None)
+        with self._steps_lock:
+            self._hex_steps.pop(hex_id, None)
+        _sync_feishu_task(
+            hex_id, run_mode, run_title,
+            "生成中" if error else "待审",
+            self.username,
+            output_url=self._output_url_for(hex_id),
+        )
+        if not error:
+            # IP-02: 会话终态标 done 后，推送「生成完成」卡片。
+            # 接收方优先事件来源 receiver（runs 记录，群内 @机器人 触发时是来源群），
+            # 回落 im._resolve_receiver（FEISHU_CHAT_ID / FEISHU_DEV_OPEN_ID）。
+            try:
+                from app.feishu import writer as _feishu_writer
+                from app.feishu.im import notify_agent_done
+                recv = existing.get("receiver")
+                receiver = tuple(recv) if isinstance(recv, list) and len(recv) == 2 else None
+                _feishu_writer.enqueue(notify_agent_done, self.username, hex_id, run_mode, run_title, receiver)
+            except Exception:
+                pass
+
     # ---------- 产物读取 ----------
 
     def list_outputs(self) -> dict:
@@ -704,19 +1219,90 @@ class AgentManager:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(runs, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    def record_run(self, hex_id: str, mode: str, title: str, status: str) -> dict:
-        """按 hex 目录 upsert 一条运行记录（mode/title/status 由前端在完成时上报）。"""
-        runs = self._load_runs()
-        now = int(time.time() * 1000)
-        existing = next((r for r in runs if r.get("hex_id") == hex_id), None)
-        if existing:
-            existing.update({"mode": mode, "title": title, "status": status})
-            if not existing.get("created_at"):
-                existing["created_at"] = now
-        else:
-            runs.append({"hex_id": hex_id, "mode": mode, "title": title, "status": status, "created_at": now})
-        self._save_runs(runs)
+    def record_run(self, hex_id: str, mode: str, title: str, status: str, stage: str | None = None,
+                   session_id: str | None = None, receiver: tuple[str, str] | None = None) -> dict:
+        """按 hex 目录 upsert 一条运行记录（mode/title/status/stage 由前端上报）。
+
+        粗粒度两次上报（generating / done|error）→ 表格先得"生成中/完成"两态；
+        前端六步逐格时再调 update_run_stage 覆盖更细的状态。
+        session_id 记录对应 opencode 会话，供历史话题"接着看进度"恢复使用。
+        receiver=(receive_id_type, receive_id) 记录飞书卡片接收方（群内 @机器人 触发时
+        是来源群/私聊），后台 watcher 推完成/进度卡片时发回同一个地方。
+        """
+        with self._runs_lock:
+            runs = self._load_runs()
+            now = int(time.time() * 1000)
+            existing = next((r for r in runs if r.get("hex_id") == hex_id), None)
+            if existing:
+                existing.update({"mode": mode, "title": title, "status": status})
+                if stage:
+                    existing["stage"] = stage
+                if session_id:
+                    existing["session_id"] = session_id
+                if receiver and receiver[0] and receiver[1]:
+                    existing["receiver"] = [receiver[0], receiver[1]]
+                if not existing.get("created_at"):
+                    existing["created_at"] = now
+            else:
+                runs.append({
+                    "hex_id": hex_id,
+                    "mode": mode,
+                    "title": title,
+                    "status": status,
+                    "stage": stage or None,
+                    "session_id": session_id or None,
+                    "receiver": [receiver[0], receiver[1]] if receiver and receiver[0] and receiver[1] else None,
+                    "created_at": now,
+                })
+            self._save_runs(runs)
+        _sync_feishu_task(
+            hex_id, mode, title,
+            stage or _stage_for_status(status),
+            self.username,
+            output_url=self._output_url_for(hex_id),
+        )
         return {"ok": True, "hex_id": hex_id}
+
+    def _output_url_for(self, hex_id: str) -> str | None:
+        """从 hex 目录推导产物直达 URL（video 产物用 ?hex=，交互 spec 用 ?file=）。
+
+        ?file= 必须带完整相对路径 username/hex/file.ts（list_outputs 返回的格式，
+        前端 specFiles.includes(urlFile) 精确匹配），只传 hex/name 会匹配失败落到列表第一个 spec。
+        """
+        outputs = self.list_outputs().get("files", [])
+        for f in outputs:
+            parts = f.split("/")
+            if len(parts) >= 2 and parts[1] == hex_id:
+                if f.endswith(".ts"):
+                    return f"{APP_PUBLIC_BASE_URL}/interactive/agent-output?file={f}"
+                return f"{APP_PUBLIC_BASE_URL}/interactive/agent-output?hex={hex_id}"
+        return None
+
+    def update_run_stage(self, hex_id: str, stage: str) -> dict:
+        """前端逐格上报六步状态 → 更新 runs.json stage + 同步飞书表格。"""
+        with self._runs_lock:
+            runs = self._load_runs()
+            for r in runs:
+                if r.get("hex_id") == hex_id:
+                    r["stage"] = stage
+                    self._save_runs(runs)
+                    mode, title = r.get("mode", ""), r.get("title", "")
+                    break
+            else:
+                return {"ok": False, "reason": "not_found"}
+        _sync_feishu_task(
+            hex_id, mode, title, stage, self.username,
+            output_url=self._output_url_for(hex_id),
+        )
+        return {"ok": True, "hex_id": hex_id, "stage": stage}
+
+    def list_feishu_tasks(self) -> dict:
+        """读取飞书生产任务表（/generate 看板数据源）。未配置时回落本地 runs。"""
+        try:
+            from app.feishu import bitable as _feishu_bitable
+            return _feishu_bitable.list_tasks()
+        except Exception:
+            return {"enabled": False, "tasks": []}
 
     def list_runs(self) -> dict:
         """列出该用户的历史话题：索引按 created_at 倒序，合并每个 hex 目录下的产物文件。"""
@@ -737,12 +1323,106 @@ class AgentManager:
                     "mode": r.get("mode", "elicit"),
                     "title": r.get("title", "未命名课时"),
                     "status": r.get("status", "done"),
+                    "stage": r.get("stage"),
                     "created_at": r.get("created_at", 0),
                     "files": sorted(files_by_dir.get(hex_id, [])),
                 }
             )
         result.sort(key=lambda r: r["created_at"], reverse=True)
         return {"runs": result}
+
+    def cancel_session(self, session_id: str) -> dict:
+        """取消 serve 会话（设计决策门取消 / 历史清理用）。
+
+        取消后 watcher 收到会话终结 → 该 hex 运行记录回写 error（不发完成卡片）。
+        """
+        try:
+            self.ensure_ready()
+            resp = httpx.post(
+                f"{self.base_url}/session/{session_id}/cancel",
+                auth=self._auth(), timeout=10, trust_env=False,
+            )
+            resp.raise_for_status()
+            _log_run(self.username, session_id, "会话已取消")
+            return {"ok": True}
+        except Exception as exc:
+            _log_run(self.username, session_id, f"取消会话失败: {exc}")
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def resume_run(self, hex_id: str) -> dict:
+        """恢复一条历史生成：按 hex 查 session_id，拉 serve 会话历史消息转成事件数组。
+
+        前端点历史话题里"进行中"的记录时调用：用返回的事件重放重建 runState（
+        已有进度立刻可见），再重新订阅 /api/agent/events 接续实时事件。
+        会话已结束（serve 里找不到）→ 返回 done/error 状态，前端直接展示终态。
+        """
+        runs = self._load_runs()
+        run = next((r for r in runs if r.get("hex_id") == hex_id), None)
+        if not run:
+            return {"ok": False, "reason": "not_found", "hex_id": hex_id}
+        session_id = run.get("session_id")
+        if not session_id:
+            # 旧记录没存 session_id：无法恢复进度，让前端按 status 显示（done 看产物，error 看错误）
+            return {
+                "ok": True, "hex_id": hex_id,
+                "mode": run.get("mode", "elicit"),
+                "status": run.get("status", "done"),
+                "session_id": None, "events": [], "resumable": False,
+            }
+        try:
+            self.ensure_ready()
+            session_resp = httpx.get(
+                f"{self.base_url}/session/{session_id}",
+                auth=self._auth(), timeout=10, trust_env=False,
+            )
+        except Exception:
+            return {"ok": False, "reason": "serve_unavailable", "hex_id": hex_id}
+        if session_resp.status_code != 200:
+            # serve 里找不到该会话（已清理/重建）：展示 runs 里的终态
+            return {
+                "ok": True, "hex_id": hex_id,
+                "mode": run.get("mode", "elicit"),
+                "status": run.get("status", "done"),
+                "session_id": None, "events": [], "resumable": False,
+            }
+        # serve 会话还在 → 拉历史消息转事件（message.updated / message.part.updated）
+        try:
+            msgs_resp = httpx.get(
+                f"{self.base_url}/session/{session_id}/message",
+                auth=self._auth(), timeout=15, trust_env=False,
+            )
+            messages = msgs_resp.json() if msgs_resp.status_code == 200 else []
+        except Exception:
+            messages = []
+        events: list[dict] = []
+        for msg in messages or []:
+            info = msg.get("info") or {}
+            msg_id = info.get("id")
+            role = info.get("role")
+            if not msg_id:
+                continue
+            events.append({"type": "message.updated", "properties": {"sessionID": session_id, "info": info}})
+            for part in msg.get("parts") or []:
+                if not isinstance(part, dict) or "id" not in part:
+                    continue
+                p = dict(part)
+                p.setdefault("messageID", msg_id)
+                p.setdefault("sessionID", session_id)
+                events.append({"type": "message.part.updated", "properties": {"sessionID": session_id, "part": p}})
+        # 会话是否还在跑：serve 会话摘要里有 tokens/cost 但无终态标志；
+        # 用最后一条 assistant 消息是否有 finish 字段判断（finish="stop" 说明这轮已结束）。
+        finished = False
+        for msg in reversed(messages or []):
+            info = msg.get("info") or {}
+            if info.get("role") == "assistant":
+                finished = bool(info.get("finish"))
+                break
+        return {
+            "ok": True, "hex_id": hex_id,
+            "mode": run.get("mode", "elicit"),
+            "status": "done" if finished else (run.get("status") or "generating"),
+            "session_id": session_id, "events": events, "resumable": True, "finished": finished,
+        }
 
     def _fix_isolated_imports(self) -> None:
         """修正该用户隔离子目录产物的相对导入路径。
@@ -873,11 +1553,23 @@ class UserAgentRegistry:
     def configure_provider(self, username: str, api_key: str | None, base_url: str | None, model: str | None) -> dict:
         return self.get(username).configure_provider(api_key, base_url, model)
 
-    def start_generation(self, username: str, prompt: str, directory: str | None = None, hex_id: str | None = None) -> dict:
-        return self.get(username).start_generation(prompt, directory, hex_id)
+    def start_generation(self, username: str, prompt: str, directory: str | None = None,
+                         hex_id: str | None = None, phase: str = "generate",
+                         gate: bool = False) -> dict:
+        return self.get(username).start_generation(prompt, directory, hex_id, phase=phase, gate=gate)
 
-    def send_message(self, username: str, session_id: str, text: str) -> dict:
-        return self.get(username).send_message(session_id, text)
+    def send_message(self, username: str, session_id: str, text: str, phase: str | None = None,
+                     gate: bool = False) -> dict:
+        return self.get(username).send_message(session_id, text, phase=phase, gate=gate)
+
+    def set_elicit_idle_hook(self, username: str, hook) -> None:
+        self.get(username).set_elicit_idle_hook(hook)
+
+    def set_design_gate_idle_hook(self, username: str, hook) -> None:
+        self.get(username).set_design_gate_idle_hook(hook)
+
+    def cancel_session(self, username: str, session_id: str) -> dict:
+        return self.get(username).cancel_session(session_id)
 
     def events_stream(self, username: str):
         return self.get(username).events_stream()
@@ -885,11 +1577,23 @@ class UserAgentRegistry:
     def list_outputs(self, username: str) -> dict:
         return self.get(username).list_outputs()
 
-    def record_run(self, username: str, hex_id: str, mode: str, title: str, status: str) -> dict:
-        return self.get(username).record_run(hex_id, mode, title, status)
+    def record_run(self, username: str, hex_id: str, mode: str, title: str, status: str,
+                   stage: str | None = None, session_id: str | None = None,
+                   receiver: tuple[str, str] | None = None) -> dict:
+        return self.get(username).record_run(hex_id, mode, title, status, stage=stage,
+                                             session_id=session_id, receiver=receiver)
+
+    def update_run_stage(self, username: str, hex_id: str, stage: str) -> dict:
+        return self.get(username).update_run_stage(hex_id, stage)
+
+    def list_feishu_tasks(self, username: str) -> dict:
+        return self.get(username).list_feishu_tasks()
 
     def list_runs(self, username: str) -> dict:
         return self.get(username).list_runs()
+
+    def resume_run(self, username: str, hex_id: str) -> dict:
+        return self.get(username).resume_run(hex_id)
 
     def list_run_logs(self, username: str, session_id: str | None = None, limit: int = 20) -> dict:
         return self.get(username).list_run_logs(session_id=session_id, limit=limit)
