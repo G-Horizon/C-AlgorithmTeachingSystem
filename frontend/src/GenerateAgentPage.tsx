@@ -118,7 +118,7 @@ const STEP_RUNNING_HINT: Record<string, string> = {
   solve: "正在写解并提交判题…",
   design: "正在把解题过程映射为交互设计…",
   "skeleton-match": "正在按视频设计文档选择骨架模板…",
-  render: "正在渲染 480p15 审片版（约 1~5 分钟，请耐心等待）…",
+  render: "正在渲染 480p15 审片版（复杂场景可能超过 15 分钟，请耐心等待）…",
 };
 
 /** 教研提需：从模板开始（点击把模板需求填入文本框，可再修改）。 */
@@ -643,26 +643,26 @@ export default function GenerateAgentPage() {
       return;
     }
 
+    // 先确定本次请求专属隔离目录，再构建 prompt（Agent 需要知道最终写入位置）
+    const outputDir = `frontend/src/agent-output/${currentUser ? `${currentUser}/` : ""}${generateHexId()}`;
     const prompt = buildAgentPrompt({
       mode: "solve",
       lessonTitle: solveTarget?.title ?? "习题",
       description: "",
       problemTitle: solveTarget?.title ?? "习题",
       problem: solveTarget?.problem,
-      outputDir: outputDirRef.current ?? "frontend/src/agent-output/",
+      outputDir,
     });
-    const sessionData = await openSession(prompt);
+    const sessionData = await openSession(prompt, outputDir);
     if (!sessionData) {
       setGenerating(false);
       setRunState(createInitialState("solve"));
       doneRef.current = false;
       return;
     }
-    if (outputDirRef.current) {
-      setActiveRunHex(hexOfDir(outputDirRef.current));
-      // 开始生成 → 立刻在左侧新建话题（临时标题用例题/导入题名，LLM 短名完成后覆盖）
-      reportRun(hexOfDir(outputDirRef.current), solveTarget?.title ?? deriveTempTitle(), "generating");
-    }
+    setActiveRunHex(hexOfDir(outputDir));
+    // 开始生成 → 立刻在左侧新建话题（临时标题用例题/导入题名，LLM 短名完成后覆盖）
+    reportRun(hexOfDir(outputDir), solveTarget?.title ?? deriveTempTitle(), "generating");
     subscribeSse();
   };
 
@@ -686,24 +686,24 @@ export default function GenerateAgentPage() {
       return;
     }
 
+    // 先确定本次请求专属隔离目录，再构建 prompt（Agent 需要知道最终写入位置）
+    const outputDir = `frontend/src/agent-output/${currentUser ? `${currentUser}/` : ""}${generateHexId()}`;
     const prompt = buildVideoPrompt({
       mode: "video",
       lessonTitle: requirementTitle(),
       description: requirement.trim(),
-      outputDir: outputDirRef.current ?? "frontend/src/agent-output/",
+      outputDir,
     });
-    const sessionData = await openSession(prompt);
+    const sessionData = await openSession(prompt, outputDir);
     if (!sessionData) {
       setGenerating(false);
       setRunState(createInitialState("video"));
       doneRef.current = false;
       return;
     }
-    if (outputDirRef.current) {
-      setActiveRunHex(hexOfDir(outputDirRef.current));
-      // 开始生成 → 立刻在左侧新建话题（临时标题用需求开头，LLM 短名完成后覆盖）
-      reportRun(hexOfDir(outputDirRef.current), deriveTempTitle(), "generating");
-    }
+    setActiveRunHex(hexOfDir(outputDir));
+    // 开始生成 → 立刻在左侧新建话题（临时标题用需求开头，LLM 短名完成后覆盖）
+    reportRun(hexOfDir(outputDir), deriveTempTitle(), "generating");
     subscribeSse();
   };
 

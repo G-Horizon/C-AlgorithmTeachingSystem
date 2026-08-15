@@ -558,9 +558,12 @@ function joinFullText(state: AgentRunState): string {
 
 /** 提取 [start, end) 区间的步骤摘要（去掉标记本身与冒号前缀）。 */
 function extractSummary(buffer: string, start: number | undefined, end: number): string {
-  if (start === undefined) return "";
+  // start 为空 = 该步只出现了完成标记、没有独立的开始标记（真实 agent 常把 elicit 的
+  // 自问自答结论和 〔elicit✓〕 放在同一条消息里）：回退取该标记之前的文本作摘要，
+  // 避免步骤卡上显示"已完成"空摘要、追问过程完全不可见。
+  const from = start ?? 0;
   return buffer
-    .slice(start, end)
+    .slice(from, end)
     .trim()
     .replace(/^[:：]\s*/, "")
     .slice(0, 200);
@@ -623,7 +626,14 @@ function applyMarksFromBuffer(state: AgentRunState): void {
     if (!state._availableSteps.includes(key)) continue;
     if (mark.done) {
       state.statuses[key] = "done";
-      const summary = extractSummary(buffer, startIndexByKey.get(key), mark.index);
+      const start = startIndexByKey.get(key);
+      // 无独立开始标记（agent 常把 elicit 的自问自答结论和 〔elicit✓〕 放同一条消息）：
+      // 先取 ✓ 之前的文本，没有则取 ✓ 之后到下一个标记之间的文本，保证追问内容可见。
+      let summary = extractSummary(buffer, start, mark.index);
+      if (!summary && start === undefined) {
+        const nextMark = marks.find((m) => m.index > mark.index);
+        summary = extractSummary(buffer, mark.endIndex, nextMark ? nextMark.index : buffer.length);
+      }
       if (summary) state.summaries[key] = summary;
       // 跳步兜底：模型跳过中间步骤时，把该步之前 available 中未 done 的补 done，
       // 避免步骤链永远停在"等待"。

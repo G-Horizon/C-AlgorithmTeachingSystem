@@ -109,7 +109,7 @@ class RunRecordRequest(BaseModel):
     """一次生成运行（历史话题）的记录上报：按 hex_id upsert。"""
 
     hex_id: str = Field(..., min_length=8, max_length=64)
-    mode: str = Field(..., pattern="^(elicit|solve)$")
+    mode: str = Field(..., pattern="^(elicit|solve|video)$")
     title: str = Field(..., min_length=1, max_length=60)
     status: str = Field(..., pattern="^(generating|done|error)$")
 

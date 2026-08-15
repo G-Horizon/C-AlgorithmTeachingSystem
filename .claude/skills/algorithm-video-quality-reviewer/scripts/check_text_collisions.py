@@ -105,6 +105,11 @@ def overlap_xy(a, b, tolerance):
 
 
 def main() -> int:
+    # Windows GBK 控制台无法打印 ✗ 等非 GBK 字符，强制 UTF-8 输出（report 含场景文字）
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scene_file")
     parser.add_argument("class_name")

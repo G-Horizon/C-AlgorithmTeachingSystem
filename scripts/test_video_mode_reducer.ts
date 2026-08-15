@@ -85,4 +85,21 @@ assert("跳步后步骤链完整", h.steps.includes("skeleton-match") && h.steps
 assert("跳过的步被补 done", h.statuses["skeleton-match"] === "done" && h.statuses.render === "done");
 assert("跳步后仍 done", h.done);
 
+// 真实 agent 输出：elicit 结论与 ✓ 放同一条消息、没有独立开始标记（八皇后/背包实测格式）。
+// 结论在 ✓ 前：摘要应取 ✓ 之前的文本
+let k1 = createInitialState("video");
+k1 = reduceAgentEvent(k1, updated("m1"), SID);
+k1 = reduceAgentEvent(k1, textPart("p1", "m1", "elicit 完成。结论：目标是让小学生看懂背包问题。\n\n〔elicit✓〕已确认：受众 4-6 年级。\n\n〔design-doc〕 "), SID);
+assert("无开始标记 elicit 步仍显示", k1.steps.includes("elicit"));
+assert("无开始标记 elicit 已 done", k1.statuses.elicit === "done");
+assert("结论在 ✓ 前→摘要捕获", (k1.summaries.elicit ?? "").includes("背包问题"), `got=${k1.summaries.elicit}`);
+assert("后续步正常开始", k1.statuses["design-doc"] === "running");
+
+// 真实 agent 输出：结论在 ✓ 之后（八皇后实测格式：〔elicit✓〕 需求已澄清：…）
+let k2 = createInitialState("video");
+k2 = reduceAgentEvent(k2, updated("m1"), SID);
+k2 = reduceAgentEvent(k2, textPart("p1", "m1", "〔elicit✓〕 需求已澄清：做一个经典八皇后问题求解动画视频，教回溯思想。\n\n〔design-doc〕 "), SID);
+assert("结论在 ✓ 后→摘要捕获", (k2.summaries.elicit ?? "").includes("八皇后"), `got=${k2.summaries.elicit}`);
+assert("elicit done", k2.statuses.elicit === "done");
+
 console.log("视频六步 reducer 冒烟结束");
